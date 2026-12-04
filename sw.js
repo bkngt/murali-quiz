@@ -1,77 +1,119 @@
-/* BK Murali Quiz 118.0.4 Service Worker - Instant Offline-First App Shell + iOS 12.8 & AdGuard Safe */
-const CACHE_NAME = "murali-quiz-v118-0-4";
+var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, generator) {
+    function adopt(value) { return value instanceof P ? value : new P(function (resolve) { resolve(value); }); }
+    return new (P || (P = Promise))(function (resolve, reject) {
+        function fulfilled(value) { try { step(generator.next(value)); } catch (e) { reject(e); } }
+        function rejected(value) { try { step(generator["throw"](value)); } catch (e) { reject(e); } }
+        function step(result) { result.done ? resolve(result.value) : adopt(result.value).then(fulfilled, rejected); }
+        step((generator = generator.apply(thisArg, _arguments || [])).next());
+    });
+};
+/* BK Murali Quiz 118.0.5 Service Worker - Instant Offline-First App Shell + iOS 12.8 & AdGuard Safe */
+const CACHE_NAME = "murali-quiz-v118-0-5";
 const CACHE_PREFIX = "murali-quiz-v";
 const APP_SHELL = new URL("./index.html", self.registration.scope).href;
-
-async function safeCacheAdd_(cache, url) {
-    try {
-        await cache.add(new Request(url, { cache: "reload" }));
-    } catch (e) {
-        try { await cache.add(url); } catch (_) {}
-    }
+function safeCacheAdd_(cache, url) {
+    return __awaiter(this, void 0, void 0, function* () {
+        try {
+            yield cache.add(new Request(url, { cache: "reload" }));
+        }
+        catch (e) {
+            try {
+                yield cache.add(url);
+            }
+            catch (_) { }
+        }
+    });
 }
-
 function isValidHtmlResponse_(response, reqUrl) {
-    if (!response || !response.ok || response.status !== 200) return false;
-    const lowerUrl = String(reqUrl || "").toLowerCase();
-    if (lowerUrl.includes("adguard") || lowerUrl.includes("userscript") || lowerUrl.endsWith(".js")) return false;
-    const ct = (response.headers && response.headers.get("content-type")) || "";
-    return ct.toLowerCase().includes("text/html");
+    return __awaiter(this, void 0, void 0, function* () {
+        if (!response || !response.ok || response.status !== 200)
+            return false;
+        const lowerUrl = String(reqUrl || "").toLowerCase();
+        if (lowerUrl.includes("adguard") || lowerUrl.includes("userscript") || lowerUrl.endsWith(".js"))
+            return false;
+        const ct = (response.headers && response.headers.get("content-type")) || "";
+        if (!ct.toLowerCase().includes("text/html"))
+            return false;
+        try {
+            const html = yield response.clone().text();
+            return html.includes('name="mq-app-shell"') && !/<script[^>]+src=["'][^"']*(?:local\.adguard|adguard\.com|adguard\.org|userscript\.html)/i.test(html);
+        }
+        catch (e) {
+            return false;
+        }
+    });
 }
-
 self.addEventListener("install", event => {
     // Do not force a new Service Worker to take over an exam already in progress.
-    event.waitUntil((async () => {
-        const cache = await caches.open(CACHE_NAME);
-        const shell = await fetch(new Request(APP_SHELL, {cache:"reload"}));
-        if (!isValidHtmlResponse_(shell, APP_SHELL)) throw new Error("App shell unavailable");
-        await cache.put(APP_SHELL, shell);
-        await safeCacheAdd_(cache, "./manifest.json");
-        await safeCacheAdd_(cache, "./");
-    })());
+    event.waitUntil((() => __awaiter(void 0, void 0, void 0, function* () {
+        const cache = yield caches.open(CACHE_NAME);
+        const shell = yield fetch(new Request(APP_SHELL, { cache: "reload" }));
+        if (!(yield isValidHtmlResponse_(shell, APP_SHELL)))
+            throw new Error("App shell unavailable");
+        yield cache.put(APP_SHELL, shell);
+        yield safeCacheAdd_(cache, "./manifest.json");
+    }))());
 });
-
 self.addEventListener("activate", event => {
-    event.waitUntil((async () => {
-        const keys = await caches.keys();
-        await Promise.all(keys.filter(key => key.startsWith(CACHE_PREFIX) && key !== CACHE_NAME).map(key => caches.delete(key)));
+    event.waitUntil((() => __awaiter(void 0, void 0, void 0, function* () {
+        const keys = yield caches.keys();
+        yield Promise.all(keys.filter(key => key.startsWith(CACHE_PREFIX) && key !== CACHE_NAME).map(key => caches.delete(key)));
         // Existing pages keep their original controller until the next navigation.
-    })());
+    }))());
 });
-
 self.addEventListener("fetch", event => {
     const req = event.request;
-    if (req.method !== "GET") return;
+    if (req.method !== "GET")
+        return;
     const url = new URL(req.url);
-    if (url.origin !== self.location.origin) return; // never intercept AdGuard/Google/CDN responses
-    const isPage = req.mode === "navigate" || url.pathname.endsWith("/index.html") || url.pathname.endsWith("/");
-    event.respondWith((async () => {
-        const cache = await caches.open(CACHE_NAME);
+    if (url.origin !== self.location.origin)
+        return; // never intercept AdGuard/Google/CDN responses
+    const appUrl = new URL(APP_SHELL);
+    const isPage = url.pathname === appUrl.pathname || url.pathname === new URL("./", appUrl).pathname;
+    if (req.mode === "navigate" && !isPage)
+        return;
+    event.respondWith((() => __awaiter(void 0, void 0, void 0, function* () {
+        const cache = yield caches.open(CACHE_NAME);
         if (isPage) {
-            const cached = (await cache.match("./index.html",{ignoreSearch:true})) || await cache.match(req,{ignoreSearch:true});
-            const fromNet = fetch(req,{cache:"no-store"}).then(async response => {
-                if (isValidHtmlResponse_(response,req.url)) {
-                    try { await cache.put("./index.html",response.clone()); } catch (_) {}
+            const cached = (yield cache.match("./index.html", { ignoreSearch: true })) || (yield cache.match(req, { ignoreSearch: true }));
+            const fromNet = fetch(req, { cache: "no-store" }).then((response) => __awaiter(void 0, void 0, void 0, function* () {
+                if (yield isValidHtmlResponse_(response, req.url)) {
+                    try {
+                        yield cache.put("./index.html", response.clone());
+                    }
+                    catch (_) { }
                 }
                 return response;
-            });
+            }));
             // Prefer the latest HTML. Offline/slow network still uses the app shell.
             if (cached) {
-                const outcome = await Promise.race([
-                    fromNet.then(r=>({ok:true,r}),()=>({ok:false})),
-                    new Promise(resolve=>setTimeout(()=>resolve({ok:false}),2600))
+                const outcome = yield Promise.race([
+                    fromNet.then(r => ({ ok: true, r }), () => ({ ok: false })),
+                    new Promise(resolve => setTimeout(() => resolve({ ok: false }), 2600))
                 ]);
-                if(outcome.ok && isValidHtmlResponse_(outcome.r,req.url)) return outcome.r;
-                fromNet.catch(()=>{});
+                if (outcome.ok && (yield isValidHtmlResponse_(outcome.r, req.url)))
+                    return outcome.r;
+                fromNet.catch(() => { });
                 return cached;
             }
-            try { return await fromNet; } catch(e) { return fetch(req); }
+            const response = yield fromNet;
+            if (yield isValidHtmlResponse_(response, req.url))
+                return response;
+            return new Response("BK Murali Quiz: सुरक्षित पेज लोड भएन। इन्टरनेट जाँचेर पुनः खोल्नुहोस्।", { status: 503, headers: { "Content-Type": "text/plain; charset=utf-8" } });
         }
-        const cached=await cache.match(req);
+        const cached = yield cache.match(req);
         try {
-            const response=await fetch(req);
-            if(response && response.ok) { cache.put(req,response.clone()).catch(()=>{}); return response; }
-            return cached||response;
-        } catch(e) { if(cached)return cached;throw e; }
-    })());
+            const response = yield fetch(req);
+            if (response && response.ok) {
+                cache.put(req, response.clone()).catch(() => { });
+                return response;
+            }
+            return cached || response;
+        }
+        catch (e) {
+            if (cached)
+                return cached;
+            throw e;
+        }
+    }))());
 });
