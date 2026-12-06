@@ -2,7 +2,7 @@
   "id": "./",
   "name": "BK Murali Quiz",
   "short_name": "Murali Quiz",
-  "start_url": "./index.html?v=118.0.4",
+  "start_url": "./index.html?v=118.1.1",
   "scope": "./",
   "display": "standalone",
   "background_color": "#fffdf8",
@@ -24,5 +24,5 @@
       "purpose": "maskable"
     }
   ],
-  "version": "118.0.4"
+  "version": "118.1.1"
 }
