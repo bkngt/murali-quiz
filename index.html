@@ -155,7 +155,7 @@
     <title>BK Murali Quiz</title>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;500;600;700;800;900&amp;family=Noto+Serif+Devanagari:wght@600;700;800;900&amp;family=Poppins:wght@400;500;600;700;800&amp;family=Rozha+One&amp;family=Yatra+One&amp;display=swap" media="print" onload="this.media='all'">
     
-    <link rel="manifest" href="manifest.json?v=v118.1.1">
+    <link rel="manifest" href="manifest.json?v=v118.1.3">
     <link rel="apple-touch-icon" sizes="180x180" href="https://cdn-icons-png.flaticon.com/512/3176/3176298.png">
     <link rel="icon" type="image/png" sizes="192x192" href="https://cdn-icons-png.flaticon.com/512/3176/3176298.png">
     <script async src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
@@ -2183,12 +2183,16 @@ if (installBtn) {
 // नयाँ SW download हुन्छ, तर चलिरहेको exam/page लाई forced reload हुँदैन।
 if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => {
-        navigator.serviceWorker.register('sw.js?v=v118.1.1').then(reg => {
+        navigator.serviceWorker.register('sw.js?v=v118.1.3').then(reg => {
             reg.update().catch(() => { });
             function notifyWaiting() { if (reg.waiting && navigator.serviceWorker.controller && !isQuizActive && !isExamSecurityCheckInProgress) {
-                showToast('नयाँ संस्करण तयार छ। परीक्षा पूरा भएपछि एपका सबै ट्याब बन्द गरी पुनः खोल्नुहोस्।', 'info', 7000);
+                // Waiting worker activates on normal close; no disruptive message.
             } }
             notifyWaiting();
+            var lastSafeCheck=0;
+            function safeUpdateCheck(){if(document.hidden||!navigator.onLine||isQuizActive||isExamSecurityCheckInProgress||Date.now()-lastSafeCheck<60000)return;lastSafeCheck=Date.now();reg.update().then(notifyWaiting).catch(function(){});}
+            window.addEventListener('online',safeUpdateCheck);
+            document.addEventListener('visibilitychange',function(){if(!document.hidden)safeUpdateCheck();});
             reg.addEventListener('updatefound', function () { var worker = reg.installing; if (worker)
                 worker.addEventListener('statechange', function () { if (worker.state === 'installed')
                     notifyWaiting(); }); });
@@ -2206,7 +2210,7 @@ if ('serviceWorker' in navigator) {
 // 2. GLOBAL VARIABLES & CONFIGURATION
 // ==========================================
 const API_URL = "https://script.google.com/macros/s/AKfycbx815jJ32y6Hiid4oE_5oYvlC667su9uCXpizS8fpNLEPTY4QV1Yz_g7tGvob_JjTgBaQ/exec";
-const APP_VERSION = "118.1.1";
+const APP_VERSION = "118.1.3";
 // The visible footer uses the same value as the application's cache/reload version.
 try {
     var footerVer = document.getElementById('app-version-label');
@@ -3474,6 +3478,7 @@ function init() {
     let savedVersion = localStorage.getItem('murali_app_version');
     if (savedVersion && savedVersion !== APP_VERSION) {
         localStorage.setItem('murali_just_updated_v28', '1');
+        localStorage.setItem('mq_previous_app_version11813', savedVersion);
     }
     localStorage.setItem('murali_app_version', APP_VERSION);
     getDeviceId();
@@ -3596,21 +3601,22 @@ window.toggleDirectLogin = function () {
     }
 };
 window.handleForgotPIN = function () {
-    alert('सुरक्षाका लागि फोन र महिनाबाट PIN देखाउने पुरानो व्यवस्था बन्द गरिएको छ। परिचय पुष्टि गरी Admin सँग PIN पुनःसेट गराउनुहोस्।');
-    return;
     isRecoveryMode = true;
-    document.getElementById('pin-msg').innerText = `कृपया आफ्नो फोन नम्बर र अलौकिक जन्म महिना भर्नुहोस्।`;
+    document.getElementById('pin-msg').innerText = `फोन, अलौकिक जन्म महिना र नयाँ ४ अङ्कको PIN राख्नुहोस्। पहिले लगइन गरेको उपकरण चाहिन्छ।`;
     document.getElementById('reg-fields').style.display = 'none';
     document.getElementById('warning-msg').style.display = 'none';
     document.getElementById('phone-input').style.display = 'block';
     document.getElementById('month-select').style.display = 'block';
     document.getElementById('month-select').value = "";
-    document.getElementById('pin-input').style.display = 'none';
-    document.getElementById('pin-instruction').style.display = 'none';
+    document.getElementById('pin-input').style.display = 'block';
+    document.getElementById('pin-input').value='';
+    document.getElementById('pin-input').placeholder='नयाँ ४ अङ्कको PIN';
+    document.getElementById('pin-input').setAttribute('autocomplete','new-password');
+    document.getElementById('pin-instruction').style.display = 'block';
     document.getElementById('forgot-btn').style.display = 'none';
     document.getElementById('direct-login-btn').style.display = 'none';
     document.getElementById('cancel-forgot-btn').style.display = 'inline-block';
-    document.getElementById('btn-login-submit').innerHTML = `Recover PIN`;
+    document.getElementById('btn-login-submit').innerHTML = `नयाँ PIN राख्नुहोस्`;
 };
 window.cancelForgotPIN = function () { isRecoveryMode = false; window.location.reload(); };
 function smartFormatName(fNameRaw, lNameRaw) {
@@ -3657,24 +3663,18 @@ window.handlePIN = function () {
     const month = document.getElementById('month-select').value;
     let submitBtn = document.getElementById('btn-login-submit');
     if (isRecoveryMode) {
-        if (!inputPhone || !month)
-            return showToast("कृपया फोन र महिना भर्नुहोस्।", "error");
-        submitBtn.innerHTML = `Checking...`;
-        fetch(API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: "recoverPin", phone: inputPhone, month: month }) })
-            .then(r => r.text()).then(text => { submitBtn.innerHTML = `Recover PIN`; try {
-            let data = JSON.parse(text);
-            if (data.status === "success") {
-                alert("प्रमाणीकरण सफल! \nतपाईंको पिन नम्बर हो: " + data.pin);
-                window.location.reload();
-            }
-            else {
-                showToast(data.message || "विवरण मिलेन!", "error");
-            }
-        }
-        catch (e) {
-            showToast("सर्भर व्यस्त छ, कृपया एकछिन पछि प्रयास गर्नुहोस्।", "error");
-        } })
-            .catch(e => { submitBtn.innerHTML = `Recover PIN`; showToast("सर्भर कनेक्सन फेल भयो!", "error"); });
+        if (!inputPhone || !month || !/^\d{4}$/.test(inputPIN)) return showToast('फोन, महिना र नयाँ ४ अङ्कको PIN राख्नुहोस्।','error');
+        if(submitBtn.disabled) return;
+        submitBtn.disabled=true; submitBtn.textContent='जाँच हुँदैछ...';
+        apiPostJSON({action:'recoverPin',phone:inputPhone,month:month,newPin:inputPIN,deviceId:getDeviceId()},{retries:0,timeoutMs:15000}).then(function(data){
+            submitBtn.disabled=false;submitBtn.textContent='नयाँ PIN राख्नुहोस्';
+            if(data && data.status==='success'){
+                isRecoveryMode=false; isDirectLogin=true;
+                document.getElementById('month-select').style.display='none';
+                showToast('नयाँ PIN सुरक्षित भयो। अब Login हुँदैछ।','success');
+                window.handlePIN();
+            }else showToast((data&&data.message)||'PIN पुनःसेट भएन। Admin सँग सम्पर्क गर्नुहोस्।','warning',7000);
+        }).catch(function(){submitBtn.disabled=false;submitBtn.textContent='नयाँ PIN राख्नुहोस्';showToast('इन्टरनेट जाँचेर पुनः प्रयास गर्नुहोस्।','error');});
         return;
     }
     if (isDirectLogin) {
@@ -3919,6 +3919,7 @@ window.clearLocalDataAndReload = function (force = false) {
 // --- PATCHED: clearAppCacheOnly SAFE ---
 // केवल quiz-cache सफा गर्ने; active quiz state पनि नछुने।
 window.clearAppCacheOnly = function () {
+    mqPruneExpiredAttempts11812_();
     const activeOnDisk = safeJSON('murali_active_quiz_state', null);
     const pendingResult = (safeJSON('murali_progress', []) || []).some(v => v && v.synced === false);
     if (isQuizActive || activeOnDisk || pendingResult) {
@@ -3943,6 +3944,7 @@ function unlockApp() {
     try {
         userName = localStorage.getItem('murali_user_name') || "Student";
         userPhone = localStorage.getItem('murali_phone') || "N/A";
+        mqPruneExpiredAttempts11812_();
         const backupKey = 'murali_logout_exam_' + userPhone;
         const backup = safeJSON(backupKey, null);
         if (backup) {
@@ -4109,7 +4111,7 @@ function apiPostJSON(payload_1) {
                     throw new Error('Invalid server response');
                 }
                 if (data && data.status === 'error' && data.retryable && attempt < retries) {
-                    const waitMs = payload.action === 'startQuizSession' ? 650 * (attempt + 1) + Math.random() * 800 : 450;
+                    const waitMs = Math.min(8000, 900 * Math.pow(2, attempt)) + Math.random() * 1100;
                     yield new Promise(r => setTimeout(r, waitMs));
                     continue;
                 }
@@ -4118,7 +4120,7 @@ function apiPostJSON(payload_1) {
             catch (e) {
                 lastError = e;
                 if (attempt < retries)
-                    yield new Promise(r => setTimeout(r, 450));
+                    yield new Promise(r => setTimeout(r, Math.min(8000, 900 * Math.pow(2, attempt)) + Math.random() * 1100));
             }
             finally {
                 if (timeoutId)
@@ -4173,7 +4175,7 @@ function writeExamCheckpoint_(next) {
 function makeActiveStateObject(overrides = {}) {
     return Object.assign({ phone: userPhone, swaman: currentSwaman, date: currentMurliDate, qIndex: activeQuestionIndex, score: currentScore, time: totalTimeSec,
         answeredCount: answeredCount, quizData: currentQuiz, quizRevision: currentQuizRevision, quizId: currentQuizId,
-        stateSeq: activeStateSeq, deviceId: getDeviceId(), updatedAtMs: Date.now() }, overrides || {});
+        stateSeq: activeStateSeq, deviceId: getDeviceId(), updatedAtMs: Date.now(), appVersion: APP_VERSION, recoveryToken: window.mqRecoveryToken11813 || '' }, overrides || {});
 }
 function mqStateAnswerCountV113_(state) {
     if (!state || !Array.isArray(state.quizData))
@@ -4218,6 +4220,10 @@ function flushActiveStateSave() {
             const resp = yield apiPostJSON({ action: 'saveActiveState', phone: userPhone, pin: (localStorage.getItem('murali_pin') || ''),
                 date: sent.date, stateData: sent, quizRevision: sent.quizRevision || currentQuizRevision,
                 quizId: sent.quizId || currentQuizId, stateSeq: sent.stateSeq || 0, deviceId: getDeviceId() }, { retries: 1, timeoutMs: 12000 });
+            if(resp && resp.code==='EXPIRED'){
+                if(pendingActiveState && pendingActiveState.date===sent.date) pendingActiveState=null;
+                return false;
+            }
             if (!resp || resp.status !== 'success') {
                 backoff = true;
                 mqRequeueNewestStateV113_(sent);
@@ -4273,12 +4279,13 @@ window.saveStateToCloud = function (stateObj) {
 };
 function syncPendingResults() {
     return __awaiter(this, void 0, void 0, function* () {
-        if (!navigator.onLine)
+        if (!navigator.onLine || !userPhone || userPhone === 'N/A' || !localStorage.getItem('murali_pin'))
             return { ok: false, synced: 0, remaining: 0, lastError: 'offline' };
         if (pendingResultSyncInProgress)
             return { ok: false, synced: 0, remaining: 0, lastError: 'sync-in-progress' };
         let history = safeJSON('murali_progress', []);
-        const pendingData = history.filter(item => item && item.phone === userPhone && item.synced !== true);
+        const owner = userPhone, pin = localStorage.getItem('murali_pin');
+        const pendingData = history.filter(item => item && item.phone === owner && item.synced !== true && !item.mqReviewReceived11813);
         if (!pendingData.length) {
             if (pendingResultRetryTimer) {
                 clearInterval(pendingResultRetryTimer);
@@ -4291,30 +4298,33 @@ function syncPendingResults() {
         let lastError = null;
         try {
             for (const data of pendingData) {
+                if (userPhone !== owner || localStorage.getItem('murali_pin') !== pin || !navigator.onLine || isQuizActive || isExamSecurityCheckInProgress) break;
                 try {
-                    const result = yield apiPostJSON({ action: 'saveResult', name: data.name, address: data.address, country: data.country, phone: data.phone, pin: (localStorage.getItem('murali_pin') || ''), deviceId: getDeviceId(),
+                    const result = yield apiPostJSON({ action: 'saveResult', name: data.name, address: data.address, country: data.country, phone: data.phone, pin: pin, deviceId: getDeviceId(),
                         date: data.date, score: data.score, total: data.total, percent: data.percent, timeTaken: data.timeTaken, time: data.time,
                         weakTags: data.weakTags, reviewData: data.quizData, quizRevision: data.quizRevision || 1,
-                        quizId: data.quizId || (String(data.date) + '-R' + (data.quizRevision || 1)) }, { retries: 3, timeoutMs: 12000 });
-                    if (result && result.status === 'success') {
+                        quizId: data.quizId || (String(data.date) + '-R' + (data.quizRevision || 1)), recoveryToken: data.recoveryToken || '', completedAtMs: data.timestamp }, { retries: 1, timeoutMs: 22000 });
+                    if (result && (result.status === 'success' || result.status === 'pending_review')) {
+                        if(userPhone !== owner || localStorage.getItem('murali_pin') !== pin) break;
                         history = safeJSON('murali_progress', []);
                         const accepted = history.find(item => item && item.phone === data.phone && item.id === data.id &&
                             item.date === data.date && getQuizRevisionValue(item) === getQuizRevisionValue(data));
                         if (!accepted)
                             continue;
-                        accepted.synced = true;
-                        syncedCount++;
+                        if(result.status === 'success'){ accepted.synced = true; delete accepted.mqReviewReceived11813; syncedCount++; }
+                        else { accepted.mqReviewReceived11813 = true; lastError='नतिजा सर्भरमा समीक्षा लागि सुरक्षित छ।'; }
                         localStorage.setItem('murali_progress', JSON.stringify(history));
                     }
                     else {
                         lastError = (result && result.message) || 'Server did not confirm result save.';
+                        if(result && result.retryable)break;
                     }
                 }
                 catch (e) {
-                    lastError = e && e.message ? e.message : String(e || 'Result sync failed.');
+                    lastError = e && e.message ? e.message : String(e || 'Result sync failed.');break;
                 }
             }
-            const remaining = safeJSON('murali_progress', []).filter(item => item && item.phone === userPhone && item.synced !== true).length;
+            const remaining = safeJSON('murali_progress', []).filter(item => item && item.phone === owner && item.synced !== true && !item.mqReviewReceived11813).length;
             if (remaining === 0) {
                 if (pendingResultRetryTimer) {
                     clearInterval(pendingResultRetryTimer);
@@ -4324,7 +4334,7 @@ function syncPendingResults() {
             else {
                 startPendingResultRetry();
             }
-            return { ok: remaining === 0, synced: syncedCount, remaining: remaining, lastError: lastError };
+            return { ok: remaining === 0 && !lastError, synced: syncedCount, remaining: remaining, lastError: lastError };
         }
         finally {
             pendingResultSyncInProgress = false;
@@ -4335,40 +4345,35 @@ function startPendingResultRetry() {
     if (pendingResultRetryTimer)
         return;
     pendingResultRetryTimer = setInterval(() => {
-        if (navigator.onLine && !pendingResultSyncInProgress)
-            syncPendingResults();
+        if (navigator.onLine && !pendingResultSyncInProgress && !isQuizActive && !isExamSecurityCheckInProgress)
+            mqScheduleUpload11813_(100);
     }, 60 * 1000);
 }
 function syncPendingCharts() {
     return __awaiter(this, void 0, void 0, function* () {
-        if (!navigator.onLine || pendingChartSyncInProgress)
-            return false;
-        let charts = safeJSON('murali_daily_charts', []);
-        const pendingData = charts.filter(item => item && item.synced !== true);
-        if (!pendingData.length)
-            return false;
-        pendingChartSyncInProgress = true;
-        try {
-            for (const data of pendingData) {
-                try {
-                    const result = yield apiPostJSON({ action: 'saveChart', chartVersion: Number(data.chartVersion || 3), chartSchema: data.chartSchema || '', name: data.name, address: data.address, phone: data.phone, pin: (localStorage.getItem('murali_pin') || ''), date: data.date,
-                        totalScore: data.totalScore, stage: data.stage, amritvela: data.amritvela, murli: data.murli, murliManthan: data.murliManthan, swamanDrill: data.swamanDrill, traffic: data.traffic, conduct: data.conduct, sewa: data.sewa, food: data.food, exercise: data.exercise, eveningYoga: data.eveningYoga, goodnight: data.goodnight, digitalDetox: data.digitalDetox,
-                        amritvelaMinutes: data.amritvelaMinutes, murliClassBeforeMinutes: data.murliClassBeforeMinutes, murliClassAfterMinutes: data.murliClassAfterMinutes, amritvelaGroupMinutes: data.amritvelaGroupMinutes,
-                        daytimeYogaMinutes: data.daytimeYogaMinutes, eveningYogaMinutes: data.eveningYogaMinutes, eveningGroupMinutes: data.eveningGroupMinutes, goodnightYogaMinutes: data.goodnightYogaMinutes, totalBabaYaadMinutes: data.totalBabaYaadMinutes,
-                        knowledgeSewa: data.knowledgeSewa, sthoolSewa: data.sthoolSewa, sthoolSewaMinutes: data.sthoolSewaMinutes, sthoolServiceTypes: data.sthoolServiceTypes,
-                        dailyWeakness: data.dailyWeakness, tomorrowResolution: data.tomorrowResolution, dreamType: data.dreamType || '', dreamNote: data.dreamNote || '', honestyConfirmed: data.honestyConfirmed, deviceId: getDeviceId() }, { retries: 3, timeoutMs: 12000 });
-                    if (result && result.status === 'success') {
-                        data.synced = true;
-                        localStorage.setItem('murali_daily_charts', JSON.stringify(charts));
-                    }
-                }
-                catch (e) { }
+        var owner=userPhone, pin=localStorage.getItem('murali_pin')||'';
+        if(!navigator.onLine || pendingChartSyncInProgress || !owner || owner==='N/A' || !pin) return false;
+        var norm=function(v){return String(v||'').replace(/\D/g,'');};
+        var pending=safeJSON('murali_daily_charts',[]).filter(function(c){return c && c.synced!==true && norm(c.phone)===norm(owner);}).sort(function(a,b){return String(b.date).localeCompare(String(a.date));});
+        if(!pending.length)return true;
+        pendingChartSyncInProgress=true;
+        try{
+            for(var i=0;i<pending.length;i++){
+                if(!navigator.onLine || userPhone!==owner || localStorage.getItem('murali_pin')!==pin || isQuizActive || isExamSecurityCheckInProgress)break;
+                var snap=pending[i], fingerprint=JSON.stringify(snap);
+                try{
+                    var cv=Number(snap.chartVersion||snap.schemaVersion||4)===3?3:4;
+                    var payload=Object.assign({},snap,{action:'saveChart',phone:owner,pin:pin,deviceId:getDeviceId(),chartVersion:cv,chartSchema:snap.chartSchema||(cv===4?'CHART_V4_12P_100_ALL_IN_ONE':'CHART_V3_12P_100'),date:typeof window.normalizeChartDateISO_==='function'?window.normalizeChartDateISO_(snap.date):snap.date,honestyConfirmed:snap.honestyConfirmed!==false});
+                    var reply=yield apiPostJSON(payload,{retries:1,timeoutMs:22000});
+                    if(reply && reply.status==='success' && userPhone===owner && localStorage.getItem('murali_pin')===pin){
+                        var latest=safeJSON('murali_daily_charts',[]), changed=false;
+                        latest.forEach(function(c){if(c && JSON.stringify(c)===fingerprint){c.synced=true;delete c._userEditedUnsyncedV111;changed=true;}});
+                        if(changed){localStorage.setItem('murali_daily_charts',JSON.stringify(latest));if(typeof authoritativeStatsCache==='object')authoritativeStatsCache={};}
+                    } else break;
+                }catch(e){break;}
             }
-            return true;
-        }
-        finally {
-            pendingChartSyncInProgress = false;
-        }
+            return !safeJSON('murali_daily_charts',[]).some(function(c){return c && c.synced!==true && norm(c.phone)===norm(owner);});
+        }finally{pendingChartSyncInProgress=false;}
     });
 }
 function syncMyResults() {
@@ -4379,6 +4384,7 @@ function syncMyResults() {
         if (!savedPin)
             return false;
         myResultsSyncInProgress = true;
+        const requestOwner=userPhone;
         try {
             const data = yield apiPostJSON({
                 action: 'fetchMyResults',
@@ -4387,6 +4393,7 @@ function syncMyResults() {
                 deviceId: getDeviceId(),
                 force: !!forceRestore
             }, { retries: 2, timeoutMs: 15000 });
+            if (userPhone!==requestOwner || localStorage.getItem('murali_pin')!==savedPin)return false;
             if (data && data.status === 'success' && Array.isArray(data.results)) {
                 const localHistory = safeJSON('murali_progress', []);
                 // Safety guard: server बाट गल्तीले empty result आयो भने local history नहटाउने।
@@ -4433,6 +4440,7 @@ function syncMyResults() {
                 // अझै server मा नपुगेका local pending results मात्र जोगाउने।
                 minePending.forEach(p => {
                     const pos = restored.findIndex(item => dateKey(item) === dateKey(p));
+                    if(p.mqReviewReceived11813 && pos>=0) return;
                     if (pos >= 0)
                         restored.splice(pos, 1);
                     restored.push(p);
@@ -4627,8 +4635,7 @@ function syncServerQuizzes() {
                 localStorage.setItem('murali_server_quiz_index', sig);
                 lastQuizIndexSignature = sig;
                 populateSavedQuizzes();
-                if (dataChanged && old)
-                    showToast('☁️ नयाँ/संशोधित क्वीज सर्भरबाट अपडेट भयो।', 'info');
+                // Quiz revisions refresh silently.
                 quizCalendarSyncState = 'ready';
                 if (!isAdminViewActive && typeof window.loadStudentDashboard === 'function')
                     loadStudentDashboard();
@@ -4715,6 +4722,30 @@ function scheduleQuietBackgroundSync(delay = 4500, forceFull = false, skipQuizCh
         clearTimeout(quietBackgroundSyncTimer);
     quietBackgroundSyncTimer = setTimeout(() => runQuietBackgroundSync(forceFull, skipQuizCheck), delay);
 }
+
+var mqUploadPromise11813=null, mqUploadTimer11813=null, mqNextUpload11813=0, mqUploadFailures11813=0;
+function mqHasPending11813_(){var p=userPhone,n=function(v){return String(v||'').replace(/\D/g,'');};return !!p && p!=='N/A' && (safeJSON('murali_progress',[]).some(function(r){return r&&r.phone===p&&r.synced!==true&&!r.mqReviewReceived11813;})||safeJSON('murali_daily_charts',[]).some(function(r){return r&&n(r.phone)===n(p)&&r.synced!==true;}));}
+function mqUploadPending11813_(){
+ if(mqUploadPromise11813)return mqUploadPromise11813;
+ if(!navigator.onLine||!userPhone||userPhone==='N/A'||!localStorage.getItem('murali_pin')||isQuizActive||isExamSecurityCheckInProgress||Date.now()<mqNextUpload11813)return Promise.resolve(false);
+ mqUploadPromise11813=Promise.resolve().then(function(){if(!mqHasPending11813_())return true;return syncPendingResults();}).then(function(){if(!isQuizActive&&!isExamSecurityCheckInProgress)return syncPendingCharts();}).catch(function(){return false;}).then(function(){
+  var pending=mqHasPending11813_();mqUploadFailures11813=pending?Math.min(5,mqUploadFailures11813+1):0;mqNextUpload11813=pending?Date.now()+Math.min(120000,3000*Math.pow(2,mqUploadFailures11813))+Math.random()*2000:0;
+  mqUploadPromise11813=null;mqPaintSync11813_();return !pending;
+ });return mqUploadPromise11813;
+}
+function mqScheduleUpload11813_(ms){if(mqUploadTimer11813)clearTimeout(mqUploadTimer11813);mqUploadTimer11813=setTimeout(function(){mqUploadTimer11813=null;mqUploadPending11813_();},ms||200);}
+function mqPaintSync11813_(){
+ var p=userPhone;if(!p||p==='N/A')return;var results=safeJSON('murali_progress',[]).filter(function(r){return r&&r.phone===p&&r.synced!==true;}),charts=safeJSON('murali_daily_charts',[]).filter(function(c){return c&&String(c.phone||'').replace(/\D/g,'')===String(p).replace(/\D/g,'')&&c.synced!==true;});
+ var e=document.getElementById('mq-sync-indicator11813'),host=document.getElementById('toolbar-right-actions');if(!e&&host){e=document.createElement('span');e.id='mq-sync-indicator11813';e.style.cssText='font-size:.85rem;line-height:1;white-space:nowrap';host.insertBefore(e,host.firstChild);}if(e){e.textContent=!navigator.onLine?'☁︎':(mqUploadPromise11813?'↻':(results.length||charts.length?'☁︎':'✓'));e.title=!navigator.onLine?'अफलाइन':(mqUploadPromise11813?'Sync हुँदै':(results.length||charts.length?'सुरक्षित · Sync/समीक्षा बाँकी':'Sync बाँकी छैन'));e.setAttribute('aria-label',e.title);}
+ var r=document.getElementById('result-sync-status');if(r && results.length===0)r.textContent='☁️ नतिजा सुरक्षित भयो।';
+ var c=document.getElementById('chart-cloud-sync-status-v107');if(c && charts.length===0)c.textContent='☁️ चार्ट सुरक्षित भयो।';
+}
+window.addEventListener('pageshow',function(){mqScheduleUpload11813_(400);});
+window.addEventListener('online',function(){mqNextUpload11813=0;mqScheduleUpload11813_(300);mqPaintSync11813_();});
+window.addEventListener('offline',mqPaintSync11813_);
+document.addEventListener('visibilitychange',function(){if(!document.hidden){mqScheduleUpload11813_(400);mqPaintSync11813_();}});
+setInterval(function(){if(!document.hidden){if(!isQuizActive&&mqHasPending11813_())mqUploadPending11813_();mqPaintSync11813_();}},15000+Math.floor(Math.random()*5000));
+
 function runQuietBackgroundSync() {
     return __awaiter(this, arguments, void 0, function* (forceFull = false, skipQuizCheck = false) {
         quietBackgroundSyncTimer = null;
@@ -4723,18 +4754,13 @@ function runQuietBackgroundSync() {
         backgroundSyncInProgress = true;
         try {
             // Startup quiz check भर्खरै सकिएको भए पहिलो cycle मा दोहोर्‍याउँदैन।
-            if (!skipQuizCheck)
+            yield mqUploadPending11813_();
+            if (!skipQuizCheck && !isQuizActive && !isExamSecurityCheckInProgress)
                 yield syncServerQuizzes(false, !!forceFull);
             if (isQuizActive || isExamSecurityCheckInProgress)
                 return;
             // Background मा केवल नयाँ/पेन्डिङ डाटा upload गर्ने; पुरानो इतिहास डाउनलोड नगर्ने।
-            if (!pendingResultSyncInProgress)
-                yield syncPendingResults();
-            if (isQuizActive || isExamSecurityCheckInProgress)
-                return;
-            if (!pendingChartSyncInProgress)
-                yield syncPendingCharts();
-            yield syncMyChartsFromServer();
+            if (!isQuizActive && !isExamSecurityCheckInProgress && !mqHasPending11813_()) yield syncMyChartsFromServer();
         }
         catch (e) { }
         finally {
@@ -4758,7 +4784,7 @@ function startQuizAutoSync() {
         let startupQuizSyncPromise = Promise.resolve(false);
         if (navigator.onLine && !isQuizActive && !isExamSecurityCheckInProgress) {
             quizCalendarSyncState = 'checking';
-            startupQuizSyncPromise = syncServerQuizzes(false, !!isNewVersion).catch(e => {
+            startupQuizSyncPromise = mqUploadPending11813_().then(function(){if(!isQuizActive&&!isExamSecurityCheckInProgress)return syncServerQuizzes(false,!!isNewVersion);return false;}).catch(e => {
                 console.warn("Startup quiz sync failed:", e);
                 return false;
             });
@@ -4785,10 +4811,10 @@ document.addEventListener('visibilitychange', () => {
         scheduleQuietBackgroundSync(2500, false);
 });
 window.addEventListener('online', () => {
-    if (isQuizActive || isExamSecurityCheckInProgress)
-        return;
-    flushActiveStateSave();
-    scheduleQuietBackgroundSync(2500, false);
+    if (isQuizActive) { flushActiveStateSave(); return; }
+    if (isExamSecurityCheckInProgress) return;
+    mqScheduleUpload11813_(250);
+    scheduleQuietBackgroundSync(5000, false);
 });
 function getQuizRevisionValue(item) { const rev = parseInt(item && (item.quizRevision || item.revision), 10); return (rev && rev > 0) ? rev : 1; }
 function getHistoryQuizKey(item) { return String(item && item.date || "") + "-R" + getQuizRevisionValue(item); }
@@ -4874,6 +4900,7 @@ window.loadStudentDashboard = function () {
     // v114: non-interactive background refresh may not destroy an open Review.
     if (isQuizActive || window.__mqReviewActiveV114 === true)
         return;
+    mqPruneExpiredAttempts11812_();
     try {
         let qArea = document.getElementById('quiz-area');
         let skeleton = document.getElementById('dashboard-skeleton');
@@ -5116,13 +5143,6 @@ window.loadStudentDashboard = function () {
             resume.onclick = () => startSpecificQuiz(paused.date);
             resume.className = 'btn-small';
             resume.style.cssText = 'display:block;width:100%;margin:6px 0;padding:9px';
-            var manage = document.createElement('button');
-            manage.type = 'button';
-            manage.className = 'btn-small';
-            manage.textContent = 'सुरक्षित प्रयास मिलाउनुहोस् · ' + Math.max(0, mqStateAnswerCountV113_(paused)) + '/' + (paused.quizData || []).length;
-            manage.style.cssText = 'display:block;width:100%;margin:6px 0;padding:9px';
-            manage.onclick = function () { mqRecoveryPanel1185_(null, 'यो प्रयास नहटाई सुरक्षित राख्न सकिन्छ।'); };
-            qArea.insertBefore(manage, qArea.firstChild);
             qArea.insertBefore(resume, qArea.firstChild);
         }
         mqRenderRecoveryList1185_(qArea);
@@ -5719,7 +5739,7 @@ window.executeMegaQuiz = function (startDateStr, endDateStr, isMonthly = false, 
 // ==========================================
 // 8. QUIZ EXECUTION
 // ==========================================
-// v118.1.1: never delete an unfinished attempt just to open another day.
+// v118.1.3: never delete an unfinished attempt just to open another day.
 function mqParkAttempt1185_(state, reason) {
     if (!state || !Array.isArray(state.quizData))
         throw Error('INVALID_CHECKPOINT');
@@ -5733,7 +5753,39 @@ function mqParkAttempt1185_(state, reason) {
     }
     return key;
 }
+function mqExpiredCheckpoint11812_(state, now) {
+    if (!state) return false;
+    var raw = String(state.quizDate || state.date || state.quizId || '').replace(/^'/,'').trim();
+    var mega = state.isMegaQuiz === true || /mega|मेगा/i.test(raw+' '+String(state.quizId||''));
+    var d = mega ? getMegaActivationDateUI(raw) : parseDateString(raw);
+    if (!d || isNaN(d.getTime())) return false;
+    var start = Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) - 345*60000;
+    return (typeof now==='number'?now:Date.now()) >= start + 48*3600000;
+}
+function mqPruneExpiredAttempts11812_() {
+    if (isQuizActive || isExamSecurityCheckInProgress) return;
+    try {
+        var keys=[]; for(var i=0;i<localStorage.length;i++) keys.push(localStorage.key(i));
+        keys.forEach(function(k){
+            if(!k) return;
+            if(k==='murali_active_quiz_state' || k.indexOf('murali_exam_recovery_')===0 || k.indexOf('murali_exam_conflict_')===0){
+                var rec=safeJSON(k,null); var st=rec && (rec.state||rec);
+                if(mqExpiredCheckpoint11812_(st)) localStorage.removeItem(k);
+            } else if(k.indexOf('murali_logout_exam_')===0){
+                var backup=safeJSON(k,null);
+                if(backup && mqExpiredCheckpoint11812_(backup.active)){
+                    // Never erase unsynced completed results.
+                    backup.active=null;
+                    if(Array.isArray(backup.pending) && backup.pending.length) localStorage.setItem(k,JSON.stringify(backup));
+                    else localStorage.removeItem(k);
+                }
+            }
+        });
+        if(pendingActiveState && mqExpiredCheckpoint11812_(pendingActiveState)) pendingActiveState=null;
+    } catch(e){console.warn('Resume cleanup deferred',e);}
+}
 function mqRecoveryList1185_() {
+    mqPruneExpiredAttempts11812_();
     var out = [];
     try {
         for (var i = 0; i < localStorage.length; i++) {
@@ -5859,27 +5911,31 @@ function mqRenderRecoveryList1185_(area) {
     });
     area.insertBefore(box, area.firstChild);
 }
+function mqResumeCached11813_(st,date){if(!localStorage.getItem('murali_pin')||!st||st.phone!==userPhone||st.date!==date||!st.quizId||mqExpiredCheckpoint11812_(st)||!Array.isArray(st.quizData)||st.quizData.length<2)return false;window.mqRecoveryToken11813=st.recoveryToken||'';window.tempCloudState=st;window.tempTargetQuiz={quizDate:st.date,quizId:st.quizId,revision:st.quizRevision,quizData:st.quizData,swaman:st.swaman||''};document.getElementById('pledge-modal').style.display='flex';return true;}
 window.startSpecificQuiz = function (dateStr) {
     return __awaiter(this, void 0, void 0, function* () {
         // v113: prevent two simultaneous authoritative start checks or a second exam.
         if (isExamSecurityCheckInProgress || isQuizActive)
             return;
+        mqPruneExpiredAttempts11812_();
         var activeBefore = safeJSON('murali_active_quiz_state', null);
         if (!activeBefore && localStorage.getItem('murali_active_quiz_state')) {
-            mqRestoreDashboard1185_();
-            return showToast('पुरानो परीक्षा डेटा पढ्न सकिएन। Admin सहायता लिनुहोस्; Site Data नमेट्नुहोस्।', 'warning', 9000);
+            try {
+                var raw=localStorage.getItem('murali_active_quiz_state');
+                localStorage.setItem('murali_exam_unreadable_'+Date.now(),raw);
+                localStorage.removeItem('murali_active_quiz_state');
+            } catch(e){return showToast('सुरक्षित प्रति बनाउन सकिएन।','warning');}
         }
-        if (activeBefore && activeBefore.phone && activeBefore.phone !== userPhone) {
-            mqRecoveryPanel1185_(null, 'अर्को खाताको सुरक्षित प्रयास छ। पहिले सोही खाताबाट मिलाउनुहोस्।');
-            return;
+        if (activeBefore && ((activeBefore.phone && activeBefore.phone !== userPhone) || activeBefore.date !== dateStr)) {
+            try {mqParkAttempt1185_(activeBefore,'paused');pendingActiveState=null;activeBefore=null;}
+            catch(e){return showToast('पुरानो उत्तर सुरक्षित गर्न सकिएन।','warning');}
         }
-        if (activeBefore && activeBefore.date !== dateStr) {
-            if (activeBefore.phone && activeBefore.phone !== userPhone) {
-                mqRecoveryPanel1185_(null, 'अर्को खाताको सुरक्षित प्रयास छ। पहिले सोही खाताबाट मिलाउनुहोस्।');
-                return;
-            }
-            mqRecoveryPanel1185_(dateStr, 'अर्को मितिको प्रयास छ। सुरक्षित राखेर अगाडि बढ्न सकिन्छ।');
-            return;
+        if(!activeBefore){
+            try{
+                var candidates=mqRecoveryList1185_().filter(function(entry){return entry.record.reason!=='completed' && entry.record.reason!=='update-recovery' && entry.record.state.date===dateStr;});
+                candidates.sort(function(a,b){return mqCompareActiveStatesV113_(b.record.state,a.record.state);});
+                if(candidates.length){var best=candidates[0];var restored=JSON.stringify(best.record.state);localStorage.setItem('murali_active_quiz_state',restored);if(localStorage.getItem('murali_active_quiz_state')!==restored)throw Error('restore');activeBefore=best.record.state;localStorage.removeItem(best.key);}
+            }catch(e){return showToast('पुरानो सुरक्षित उत्तर खोल्न सकिएन।','warning');}
         }
         // =========================================================
         // EXAM START POLICY:
@@ -5890,9 +5946,8 @@ window.startSpecificQuiz = function (dateStr) {
         const savedPin = localStorage.getItem('murali_pin') || '';
         const pendingForDate = safeJSON('murali_progress', []).find(r => r && r.phone === userPhone && r.date === dateStr && r.synced === false);
         if (pendingForDate) {
-            if (navigator.onLine)
-                syncPendingResults();
-            return showToast('यस परीक्षाको नतिजा फोनमा सुरक्षित छ। सर्भर पुष्टि बाँकी छ।', 'info', 5500);
+            if (navigator.onLine) mqScheduleUpload11813_(100);
+            mqPaintSync11813_();return;
         }
         // 1. Internet is mandatory to START an exam.
         if (!navigator.onLine) {
@@ -5910,7 +5965,8 @@ window.startSpecificQuiz = function (dateStr) {
             if (savedPin && userPhone !== 'N/A' && targetQuiz && localRunning && localRunning.phone === userPhone && String(localRunning.date) === String(dateStr) &&
                 String(localRunning.quizId || '') === String(targetQuiz.quizId || '') &&
                 Array.isArray(localRunning.quizData) && localRunning.quizData.length === targetQuiz.quizData.length) {
-                showToast('📱 पहिले सुरु भएको परीक्षा अफलाइन Resume हुँदैछ। नतिजा अनलाइन भएपछि Sync हुनेछ।', 'info', 5500);
+                // Previously authorized offline resume, no popup.
+                window.mqRecoveryToken11813=localRunning.recoveryToken||'';
                 window.tempCloudState = localRunning;
                 window.tempTargetQuiz = targetQuiz;
                 let existingResult = document.getElementById('result-screen');
@@ -5951,6 +6007,8 @@ window.startSpecificQuiz = function (dateStr) {
                 deviceId: getDeviceId(),
                 resumeQuizId: activeBefore && activeBefore.date === dateStr ? activeBefore.quizId : undefined,
                 resumeRevision: activeBefore && activeBefore.date === dateStr ? activeBefore.quizRevision : undefined,
+                appVersion: APP_VERSION, previousAppVersion: localStorage.getItem('mq_previous_app_version11813') || '',
+                recoveryRequested: !!(activeBefore && (!Array.isArray(activeBefore.quizData)||activeBefore.quizData.length<2)),
                 quizDate: dateStr
             }, {
                 retries: 2,
@@ -5960,10 +6018,12 @@ window.startSpecificQuiz = function (dateStr) {
             if (!(data && data.status === 'success' && data.quiz && data.quiz.quizData)) {
                 if (loadingBox)
                     loadingBox.style.display = 'none';
-                if (activeBefore) {
-                    mqRecoveryPanel1185_(null, (data && data.message) || 'पुरानो प्रयास सर्भरमा पुष्टि भएन। सुरक्षित राख्नुहोस्।');
-                    return;
+                if (data && data.code === 'EXPIRED') {
+                    if(activeBefore && activeBefore.date===dateStr) localStorage.removeItem('murali_active_quiz_state');
+                    mqRestoreDashboard1185_();return showToast('यस परीक्षाको समय सकियो। आजको परीक्षा खोल्नुहोस्।','info',4000);
                 }
+                if(activeBefore && data && data.retryable && mqResumeCached11813_(activeBefore,dateStr)){return;}
+                if (activeBefore) {mqRestoreDashboard1185_(); return showToast('उत्तर सुरक्षित छ। केहीबेरपछि पुनः खोल्नुहोस्।','info',3000);}
                 mqRestoreDashboard1185_();
                 return showToast((data && data.message)
                     ? data.message
@@ -5973,6 +6033,8 @@ window.startSpecificQuiz = function (dateStr) {
             //    Always use the quiz returned by the SERVER,
             //    not the quiz stored in localStorage.
             let targetQuiz = data.quiz;
+            if(data.recoveryToken) window.mqRecoveryToken11813=data.recoveryToken; else window.mqRecoveryToken11813='';
+            if(data.recoveryGranted && activeBefore){try{var oldRaw=localStorage.getItem('murali_active_quiz_state'),archiveKey='murali_exam_recovery_'+Date.now()+'_'+Math.random().toString(36).slice(2);var copy=JSON.stringify({state:activeBefore,owner:userPhone,reason:'update-recovery',savedAt:Date.now(),raw:oldRaw});localStorage.setItem(archiveKey,copy);if(localStorage.getItem(archiveKey)!==copy)throw Error('backup');localStorage.removeItem('murali_active_quiz_state');pendingActiveState=null;activeBefore=null;}catch(e){mqRestoreDashboard1185_();return showToast('पुरानो उत्तर सुरक्षित गर्न सकिएन।','warning');}}
             if (data.reviewOnly)
                 showToast('समयसीमा सकिएको छ। उत्तर पूरा गरेपछि Admin समीक्षाका लागि सुरक्षित हुनेछन्।', 'warning', 6500);
             // 6. Update local cache with the server-authoritative quiz.
@@ -6028,6 +6090,7 @@ window.startSpecificQuiz = function (dateStr) {
         }
         catch (e) {
             console.error('startSpecificQuiz:', e);
+            if(activeBefore && mqResumeCached11813_(activeBefore,dateStr)){if(loadingBox)loadingBox.style.display='none';return;}
             if (loadingBox)
                 loadingBox.style.display = 'none';
             mqRestoreDashboard1185_();
@@ -6073,6 +6136,7 @@ function startQuizSession(cloudState, originalQuizData) {
     document.getElementById('sb-submit-btn').disabled = false;
     let localState = safeJSON('murali_active_quiz_state', null);
     let stateToUse = null;
+    if(localState && !Array.isArray(localState.quizData) && cloudState && Array.isArray(cloudState.quizData)){try{var rawLocal=localStorage.getItem('murali_active_quiz_state');localStorage.setItem('murali_exam_unreadable_'+Date.now(),rawLocal);localStorage.removeItem('murali_active_quiz_state');localState=null;}catch(e){return showToast('उत्तर सुरक्षित गर्न फोनमा ठाउँ आवश्यक छ।','warning');}}
     const cloudRev = cloudState ? (parseInt(cloudState.quizRevision || cloudState.revision || 1, 10) || 1) : 1;
     const localRev = localState ? (parseInt(localState.quizRevision || localState.revision || 1, 10) || 1) : 1;
     const cloudQuizId = cloudState ? String(cloudState.quizId || "").trim() : "";
@@ -6096,6 +6160,7 @@ function startQuizSession(cloudState, originalQuizData) {
         stateToUse = cloudState;
     else if (localValid)
         stateToUse = localState;
+    if(stateToUse && stateToUse.recoveryToken)window.mqRecoveryToken11813=stateToUse.recoveryToken;
     if (stateToUse) {
         currentQuiz = normalizeQuizItems_(stateToUse.quizData);
         answeredCount = Math.max(0, mqStateAnswerCountV113_(stateToUse));
@@ -6107,7 +6172,7 @@ function startQuizSession(cloudState, originalQuizData) {
         if (earliest >= 0)
             activeQuestionIndex = earliest;
         activeStateSeq = Math.max(Number(cloudValid && cloudState.stateSeq || 0), Number(localValid && localState.stateSeq || 0), Number(stateToUse.stateSeq || 0));
-        showToast("तपाईंको रोकिएको परीक्षा पुनः सुरु भयो।", "info");
+        // Resume silently.
     }
     else {
         currentScore = 0;
@@ -6560,7 +6625,7 @@ window.openQuizFeedbackAdminV112 = function () {
     loadQuizFeedbackAdminV112();
 };
 window.closeQuizFeedbackAdminV112 = function () { document.getElementById('mq-admin-feedback-modal-v112').style.display = 'none'; };
-// v118.1.1 — staff feedback centre. No participant identity in public endpoints.
+// v118.1.3 — staff feedback centre. No participant identity in public endpoints.
 (function(){
  var page=0,seq=0,currentRows=[],labels={Pending:'नयाँ',Reviewed:'पढेको',Resolved:'समाधान',Archived:'Archive',Trash:'Trash'};
  function el(id){return document.getElementById(id)}
@@ -6743,7 +6808,7 @@ window.submitQuiz = function () {
                 statusEl.style.color = 'var(--success-color)';
             }
             else {
-                statusEl.textContent = resultSync && resultSync.lastError || '📱 नतिजा मोबाइलमा सुरक्षित छ; Google Sheet Sync बाँकी छ।';
+                statusEl.textContent = resultSync && resultSync.review ? '☁️ नतिजा समीक्षा लागि सर्भरमा सुरक्षित छ।' : '📱 नतिजा सुरक्षित छ · स्वतः Sync हुनेछ।';
                 statusEl.style.color = 'var(--warning-color)';
             }
         })
@@ -6777,9 +6842,11 @@ function saveOrReplaceProgress() {
     let history = safeJSON('murali_progress', []);
     let incorrectTags = currentQuiz.filter(q => !q.userCorrect && q.tag).map(q => q.tag);
     history = history.filter(item => !(item && item.phone === userPhone && item.date === currentMurliDate && Number(item.quizRevision || 1) === Number(currentQuizRevision)));
-    history.unshift({ id: Date.now(), name: userName, address: userAddress, country: userCountry, phone: userPhone, date: currentMurliDate, score: currentScore, total: currentQuiz.length, percent: Math.round((currentScore / currentQuiz.length) * 100), timeTaken: document.getElementById('timer-text').innerText, time: new Date().toLocaleString('en-GB'), timestamp: Date.now(), weakTags: incorrectTags, quizData: currentQuiz, quizRevision: currentQuizRevision, quizId: currentQuizId, synced: false });
+    history.unshift({ id: Date.now(), name: userName, address: userAddress, country: userCountry, phone: userPhone, date: currentMurliDate, score: currentScore, total: currentQuiz.length, percent: Math.round((currentScore / currentQuiz.length) * 100), timeTaken: document.getElementById('timer-text').innerText, time: new Date().toLocaleString('en-GB'), timestamp: Date.now(), recoveryToken: window.mqRecoveryToken11813 || '', weakTags: incorrectTags, quizData: currentQuiz, quizRevision: currentQuizRevision, quizId: currentQuizId, synced: false });
     localStorage.setItem('murali_progress', JSON.stringify(history));
-    return syncPendingResults();
+    var resultOwner=userPhone,resultDate=currentMurliDate,resultRev=currentQuizRevision;
+    mqScheduleUpload11813_(100);
+    return mqUploadPending11813_().then(function(){var row=safeJSON('murali_progress',[]).find(function(r){return r&&r.phone===resultOwner&&r.date===resultDate&&getQuizRevisionValue(r)===resultRev;});return {ok:!!(row&&row.synced===true),review:!!(row&&row.mqReviewReceived11813)};});
 }
 window.reviewQuiz = function () {
     let existingResult = document.getElementById('result-screen');
@@ -10518,7 +10585,7 @@ var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, ge
                 c.date = normD;
                 modified = true;
             }
-            var normP = window.normalizePhoneForChartV30_(c.phone) || activePhone;
+            var normP = window.normalizePhoneForChartV30_(c.phone);
             if (normP && c.phone !== normP) {
                 c.phone = normP;
                 modified = true;
@@ -10547,7 +10614,7 @@ var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, ge
             var ver = Number(c.chartVersion || c.schemaVersion || 3) >= 4 ? 4 : 3;
             var key = String(c.phone || '') + '|' + String(c.date || '') + '|V' + ver;
             var prev = dedupMap.get(key);
-            if (!prev || Number(c.totalScore || 0) >= Number(prev.totalScore || 0) || c.synced === false) {
+            if (!prev || (c.synced !== true && prev.synced === true) || ((c.synced === true) === (prev.synced === true) && (Number(c.updatedAtMs || 0) || Date.parse(c.timestamp || 0) || 0) > (Number(prev.updatedAtMs || 0) || Date.parse(prev.timestamp || 0) || 0))) {
                 dedupMap.set(key, c);
             }
             else {
@@ -10560,91 +10627,7 @@ var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, ge
         }
         return cleaned;
     };
-    // ६. पेन्डिङ चार्ट अपलोड फङ्सन (अपलोड अघि स्वतः मर्मतसहित)
-    window.syncPendingCharts = function () {
-        return __awaiter(this, void 0, void 0, function* () {
-            if (!navigator.onLine || (typeof pendingChartSyncInProgress !== 'undefined' && pendingChartSyncInProgress))
-                return false;
-            var activePhone = window.normalizePhoneForChartV30_((typeof userPhone !== 'undefined' && userPhone !== 'N/A') ? userPhone : localStorage.getItem('murali_phone'));
-            var activePin = localStorage.getItem('murali_pin') || '';
-            if (!activePhone || !activePin)
-                return false;
-            var charts = window.sanitizeLocalChartRecordsV30_();
-            var pendingData = charts.filter(function (item) { return item && item.synced !== true; });
-            if (!pendingData.length)
-                return false;
-            if (typeof pendingChartSyncInProgress !== 'undefined')
-                pendingChartSyncInProgress = true;
-            var anySynced = false;
-            try {
-                for (var i = 0; i < pendingData.length; i++) {
-                    var data = pendingData[i];
-                    try {
-                        var cVer = Number(data.chartVersion || data.schemaVersion || 4);
-                        if (cVer !== 3)
-                            cVer = 4;
-                        var result = yield apiPostJSON({
-                            action: 'saveChart',
-                            chartVersion: cVer,
-                            chartSchema: data.chartSchema || (cVer === 4 ? 'CHART_V4_12P_100_ALL_IN_ONE' : 'CHART_V3_12P_100'),
-                            name: data.name || (typeof userName !== 'undefined' ? userName : ''),
-                            address: data.address || (typeof userAddress !== 'undefined' ? userAddress : ''),
-                            phone: window.normalizePhoneForChartV30_(data.phone) || activePhone,
-                            pin: activePin,
-                            date: window.normalizeChartDateISO_(data.date),
-                            totalScore: data.totalScore,
-                            stage: data.stage,
-                            amritvela: data.amritvela,
-                            murli: data.murli,
-                            murliManthan: data.murliManthan,
-                            swamanDrill: data.swamanDrill,
-                            traffic: data.traffic,
-                            conduct: data.conduct,
-                            sewa: data.sewa,
-                            food: data.food,
-                            exercise: data.exercise,
-                            eveningYoga: data.eveningYoga,
-                            goodnight: data.goodnight,
-                            digitalDetox: data.digitalDetox,
-                            amritvelaMinutes: data.amritvelaMinutes,
-                            murliClassBeforeMinutes: data.murliClassBeforeMinutes,
-                            murliClassAfterMinutes: data.murliClassAfterMinutes,
-                            amritvelaGroupMinutes: data.amritvelaGroupMinutes,
-                            daytimeYogaMinutes: data.daytimeYogaMinutes,
-                            eveningYogaMinutes: data.eveningYogaMinutes,
-                            eveningGroupMinutes: data.eveningGroupMinutes,
-                            goodnightYogaMinutes: data.goodnightYogaMinutes,
-                            totalBabaYaadMinutes: data.totalBabaYaadMinutes,
-                            knowledgeSewa: data.knowledgeSewa,
-                            sthoolSewa: data.sthoolSewa,
-                            sthoolSewaMinutes: data.sthoolSewaMinutes,
-                            sthoolServiceTypes: data.sthoolServiceTypes,
-                            dailyWeakness: data.dailyWeakness,
-                            tomorrowResolution: data.tomorrowResolution,
-                            dreamType: data.dreamType || '',
-                            dreamNote: data.dreamNote || '',
-                            honestyConfirmed: data.honestyConfirmed !== false,
-                            deviceId: typeof getDeviceId === 'function' ? getDeviceId() : 'Unknown'
-                        }, { retries: 3, timeoutMs: 14000 });
-                        if (result && result.status === 'success') {
-                            data.synced = true;
-                            anySynced = true;
-                            localStorage.setItem('murali_daily_charts', JSON.stringify(charts));
-                        }
-                    }
-                    catch (e) { }
-                }
-                if (anySynced && typeof authoritativeStatsCache === 'object') {
-                    authoritativeStatsCache = {};
-                }
-                return anySynced;
-            }
-            finally {
-                if (typeof pendingChartSyncInProgress !== 'undefined')
-                    pendingChartSyncInProgress = false;
-            }
-        });
-    };
+    // v118.1.3: the primary immutable-snapshot chart uploader is shared by all screens.
     // ७. चार्ट रेकर्डमा totalScore सँगै score र percent दुवै सेट गर्ने (NaN/100 समाधान)
     window.validChartHistoryForStats_ = function (charts) {
         var map = new Map();
@@ -10787,15 +10770,16 @@ var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, ge
                     deviceId: typeof getDeviceId === 'function' ? getDeviceId() : 'Unknown',
                     chartVersion: 4
                 }, { retries: 2, timeoutMs: 18000 });
+                if(window.normalizePhoneForChartV30_(userPhone)!==activePhone || localStorage.getItem('murali_pin')!==activePin)return false;
                 if (data && data.status === 'success' && Array.isArray(data.charts)) {
                     var localCharts = window.sanitizeLocalChartRecordsV30_();
                     var otherUsers = localCharts.filter(function (c) {
                         var cp = window.normalizePhoneForChartV30_(c && c.phone);
-                        return cp && cp !== activePhone;
+                        return cp !== activePhone;
                     });
                     var mineExisting = localCharts.filter(function (c) {
                         var cp = window.normalizePhoneForChartV30_(c && c.phone);
-                        return !cp || cp === activePhone;
+                        return cp === activePhone;
                     });
                     if (data.charts.length === 0 && mineExisting.length > 0) {
                         return false;
@@ -11450,88 +11434,10 @@ var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, ge
     window.cleanFalselyUnsyncedChartBacklogV111_();
     // सिधै एउटै चार्ट गुगल सिटमा पठाउने फङ्सन (कुनै pendingChartSyncInProgress लकले नरोक्ने!)
     window.directSaveSingleChartToCloudV111_ = function (chartData) {
-        return __awaiter(this, void 0, void 0, function* () {
-            if (!navigator.onLine || !chartData)
-                return false;
-            var activePhone = (typeof window.normalizePhoneForChartV30_ === 'function')
-                ? window.normalizePhoneForChartV30_((typeof userPhone !== 'undefined' && userPhone !== 'N/A') ? userPhone : localStorage.getItem('murali_phone'))
-                : (userPhone || localStorage.getItem('murali_phone') || '');
-            var activePin = localStorage.getItem('murali_pin') || '';
-            if (!activePhone || !activePin)
-                return false;
-            var cVer = Number(chartData.chartVersion || chartData.schemaVersion || 4);
-            if (cVer !== 3)
-                cVer = 4;
-            var targetDateISO = (typeof window.normalizeChartDateISO_ === 'function')
-                ? window.normalizeChartDateISO_(chartData.date)
-                : String(chartData.date || '').trim();
-            try {
-                var result = yield apiPostJSON({
-                    action: 'saveChart',
-                    chartVersion: cVer,
-                    chartSchema: chartData.chartSchema || (cVer === 4 ? 'CHART_V4_12P_100_ALL_IN_ONE' : 'CHART_V3_12P_100'),
-                    name: chartData.name || (typeof userName !== 'undefined' ? userName : ''),
-                    address: chartData.address || (typeof userAddress !== 'undefined' ? userAddress : ''),
-                    phone: activePhone,
-                    pin: activePin,
-                    date: targetDateISO,
-                    totalScore: chartData.totalScore,
-                    stage: chartData.stage,
-                    amritvela: chartData.amritvela,
-                    murli: chartData.murli,
-                    murliManthan: chartData.murliManthan,
-                    swamanDrill: chartData.swamanDrill,
-                    traffic: chartData.traffic,
-                    conduct: chartData.conduct,
-                    sewa: chartData.sewa,
-                    food: chartData.food,
-                    exercise: chartData.exercise,
-                    eveningYoga: chartData.eveningYoga,
-                    goodnight: chartData.goodnight,
-                    digitalDetox: chartData.digitalDetox,
-                    amritvelaMinutes: chartData.amritvelaMinutes,
-                    murliClassBeforeMinutes: chartData.murliClassBeforeMinutes,
-                    murliClassAfterMinutes: chartData.murliClassAfterMinutes,
-                    amritvelaGroupMinutes: chartData.amritvelaGroupMinutes,
-                    daytimeYogaMinutes: chartData.daytimeYogaMinutes,
-                    eveningYogaMinutes: chartData.eveningYogaMinutes,
-                    eveningGroupMinutes: chartData.eveningGroupMinutes,
-                    goodnightYogaMinutes: chartData.goodnightYogaMinutes,
-                    totalBabaYaadMinutes: chartData.totalBabaYaadMinutes,
-                    knowledgeSewa: chartData.knowledgeSewa,
-                    sthoolSewa: chartData.sthoolSewa,
-                    sthoolSewaMinutes: chartData.sthoolSewaMinutes,
-                    sthoolServiceTypes: chartData.sthoolServiceTypes,
-                    dailyWeakness: chartData.dailyWeakness,
-                    tomorrowResolution: chartData.tomorrowResolution,
-                    dreamType: chartData.dreamType || '',
-                    dreamNote: chartData.dreamNote || '',
-                    honestyConfirmed: chartData.honestyConfirmed !== false,
-                    deviceId: typeof getDeviceId === 'function' ? getDeviceId() : 'Unknown'
-                }, { retries: 2, timeoutMs: 12000 });
-                if (result && result.status === 'success') {
-                    var latestList = (typeof safeJSON === 'function') ? safeJSON('murali_daily_charts', []) : [];
-                    if (Array.isArray(latestList)) {
-                        latestList.forEach(function (item) {
-                            if (!item)
-                                return;
-                            var itemDate = (typeof window.normalizeChartDateISO_ === 'function') ? window.normalizeChartDateISO_(item.date) : String(item.date || '').trim();
-                            if (itemDate === targetDateISO && Number(item.chartVersion || item.schemaVersion || 4) === cVer) {
-                                item.synced = true;
-                                delete item._userEditedUnsyncedV111;
-                            }
-                        });
-                        localStorage.setItem('murali_daily_charts', JSON.stringify(latestList));
-                    }
-                    if (typeof authoritativeStatsCache === 'object')
-                        authoritativeStatsCache = {};
-                    return true;
-                }
-            }
-            catch (err) {
-                console.warn('Direct chart save error:', err);
-            }
-            return false;
+        if(!chartData)return Promise.resolve(false);
+        return mqUploadPending11813_().then(function(){
+            var rows=safeJSON('murali_daily_charts',[]);
+            return rows.some(function(c){return c && String(c.phone)===String(chartData.phone) && c.date===chartData.date && c.updatedAtMs===chartData.updatedAtMs && c.synced===true;});
         });
     };
     // चार्ट सबमिट हुँदा सिधै Direct Save चलाउने (कुनै Background Queue ले रोक्न नपाउने)
@@ -11608,7 +11514,7 @@ var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, ge
                     }
                     else {
                         stEl.innerHTML = navigator.onLine
-                            ? '⚠️ सर्भर व्यस्त छ; सहभागी सूची थिच्दा पुनः पठाइनेछ।'
+                            ? '📱 सुरक्षित छ · स्वतः Sync हुनेछ।'
                             : '📱 चार्ट मोबाइलमा सुरक्षित छ; नेट आएपछि गुगल सिटमा जानेछ।';
                         stEl.style.background = 'var(--warning-bg)';
                         stEl.style.color = 'var(--warning-color)';
@@ -14035,6 +13941,19 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 <style id="mq-11811-feedback-style">
 .mq-feedback-tabs11811{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}.mq-fb-tab11811,.mq-fb-action11811{width:auto!important;min-height:34px;padding:6px 9px!important;border:1px solid var(--border-color)!important;border-radius:9px!important;background:var(--card-bg)!important;color:var(--text-color)!important;font-size:.78rem!important;box-shadow:none!important;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;white-space:nowrap}.mq-fb-tab11811[aria-pressed=true]{background:var(--chart-color,#7855b6)!important;color:#fff!important}.mq-fb-card11811{padding:12px!important}.mq-fb-top11811{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}.mq-fb-person11811{min-width:0;overflow-wrap:break-word}.mq-fb-muted11811{font-size:.75rem;color:var(--muted-text-color);margin:4px 0;overflow-wrap:break-word}.mq-fb-state11811{border:1px solid var(--border-color);border-radius:8px;padding:4px 7px;white-space:nowrap;font-size:.74rem}.mq-fb-type11811{display:block;margin-top:8px;color:var(--chart-color)}.mq-fb-question11811,.mq-fb-comment11811,.mq-fb-card11811 details{font-size:.85rem;margin:7px 0;overflow-wrap:break-word;word-break:normal}.mq-fb-actions11811,.mq-feedback-pages11811{display:flex;gap:6px;flex-wrap:wrap;margin-top:9px}.mq-fb-actions11811 a{color:var(--success-color,#15803d)!important}.mq-confirm-amrit11811{font-size:.75rem!important;min-height:30px!important;flex:0 0 100%;width:100%!important;padding:4px!important;background:var(--card-bg)!important;border:1px solid var(--border-color)!important;color:var(--text-color)!important;box-shadow:none!important}#view-chart.mq-v115-ready .mq-v115-time-set.mq-amrit11811{flex-wrap:wrap;justify-content:flex-end;width:174px;max-width:174px}@media(max-width:420px){#view-chart.mq-v115-ready .mq-v115-time-set.mq-amrit11811{width:154px;max-width:154px}}#view-chart.mq-v115-ready .mq-v115-name{overflow-wrap:normal!important;word-break:normal!important}
 </style>
+<style id="mq-11812-contrast">
+#view-chart.mq-v115-ready .chart-progress-head-v2{background:#563b86!important;color:#fff!important}
+#view-chart.mq-v115-ready .chart-progress-head-v2 .chart-date-btn-v22,#view-chart.mq-v115-ready .chart-progress-head-v2 .chart-date-btn-v2,#view-chart.mq-v115-ready .chart-progress-head-v2 #chart-date-label-v22{background:#37265a!important;color:#fff!important;opacity:1!important;text-shadow:none!important}
+#view-chart.mq-v115-ready .chart-progress-head-v2 .chart-baba-time-v4,#view-chart.mq-v115-ready .chart-progress-head-v2 #chart-live-baba-time,#view-chart.mq-v115-ready .chart-progress-head-v2 #chart-live-score,#view-chart.mq-v115-ready .chart-progress-head-v2 .chart-total-max-v2{color:#fff!important;opacity:1!important}
+#view-chart.mq-v115-ready .chart-progress-head-v2 #chart-live-baba-time{color:#ffe3a1!important}
+#view-chart.mq-v115-ready .chart-progress-head-v2 #chart-progress-ring{background:#38285b!important;border-color:#f4d68b!important;color:#fff!important}
+#view-chart.mq-v115-ready .chart-progress-head-v2 #chart-live-percent{color:#fff!important}
+#view-chart.mq-v115-ready .mq-v118-action:disabled{opacity:.65!important;cursor:default}
+#view-chart.mq-v115-ready .mq-v118-action:not(:disabled){color:var(--mq-text)!important;opacity:1!important}
+@media(max-width:819px){#view-chart.mq-v115-ready #daily-chart-form[data-mq-mode="home"]>.chart-submit-wrap-v2,#view-chart.mq-v115-ready #daily-chart-form[data-mq-mode="detail"]>.chart-submit-wrap-v2{position:static!important;bottom:auto!important;left:auto!important;transform:none!important;width:100%!important;box-sizing:border-box!important;margin:8px 0 10px!important;z-index:auto!important}#view-chart.mq-v115-ready #daily-chart-form{height:auto!important;grid-template-rows:auto!important;padding-bottom:calc(90px + env(safe-area-inset-bottom))!important}#view-chart.mq-v115-ready #daily-chart-form .mq-v116-sidebar{height:auto!important}#view-chart.mq-v115-ready .mq-v118-status button{width:auto!important;min-width:80px!important}}
+</style>
+<script id="mq-11812-expiry-refresh">
+(function(){function check(){if(!isQuizActive&&!isExamSecurityCheckInProgress){mqPruneExpiredAttempts11812_();}}window.addEventListener('pageshow',check);window.addEventListener('online',check);document.addEventListener('visibilitychange',function(){if(!document.hidden)check();});})();
+</script>
 </body>
 </html>
-
