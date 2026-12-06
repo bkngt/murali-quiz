@@ -7,9 +7,10 @@ var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, ge
         step((generator = generator.apply(thisArg, _arguments || [])).next());
     });
 };
-/* BK Murali Quiz 118.1.1 Service Worker - Instant Offline-First App Shell + iOS 12.8 & AdGuard Safe */
-const CACHE_NAME = "murali-quiz-v118-1-1";
+/* BK Murali Quiz 118.1.3 Service Worker - Instant Offline-First App Shell + iOS 12.8 & AdGuard Safe */
+const CACHE_NAME = "murali-quiz-v118-1-3";
 const CACHE_PREFIX = "murali-quiz-v";
+const SHELL_VERSION = "118.1.3";
 const APP_SHELL = new URL("./index.html", self.registration.scope).href;
 function safeCacheAdd_(cache, url) {
     return __awaiter(this, void 0, void 0, function* () {
@@ -48,8 +49,8 @@ self.addEventListener("install", event => {
     event.waitUntil((() => __awaiter(void 0, void 0, void 0, function* () {
         const cache = yield caches.open(CACHE_NAME);
         const shell = yield fetch(new Request(APP_SHELL, { cache: "reload" }));
-        if (!(yield isValidHtmlResponse_(shell, APP_SHELL)))
-            throw new Error("App shell unavailable");
+        if (!(yield isValidHtmlResponse_(shell, APP_SHELL)) || !(yield shell.clone().text()).includes('const APP_VERSION = "' + SHELL_VERSION + '"'))
+            throw new Error("Matching app shell unavailable; retry on next update check");
         yield cache.put(APP_SHELL, shell);
         yield safeCacheAdd_(cache, "./manifest.json");
     }))());
@@ -72,19 +73,18 @@ self.addEventListener("fetch", event => {
     const isPage = url.pathname === appUrl.pathname || url.pathname === new URL("./", appUrl).pathname;
     if (req.mode === "navigate" && !isPage)
         return;
+    // Keep the network refresh alive even if the offline shell wins the race.
+    const fromNet = isPage ? fetch(req, { cache: "no-store" }).then((response) => __awaiter(void 0, void 0, void 0, function* () {
+        if ((yield isValidHtmlResponse_(response, req.url)) && (yield response.clone().text()).includes('const APP_VERSION = "' + SHELL_VERSION + '"')) {
+            try { const pageCache = yield caches.open(CACHE_NAME); yield pageCache.put("./index.html", response.clone()); } catch (_) { }
+        }
+        return response;
+    })) : null;
+    if (fromNet) event.waitUntil(fromNet.then(() => {}, () => {}));
     event.respondWith((() => __awaiter(void 0, void 0, void 0, function* () {
         const cache = yield caches.open(CACHE_NAME);
         if (isPage) {
             const cached = (yield cache.match("./index.html", { ignoreSearch: true })) || (yield cache.match(req, { ignoreSearch: true }));
-            const fromNet = fetch(req, { cache: "no-store" }).then((response) => __awaiter(void 0, void 0, void 0, function* () {
-                if (yield isValidHtmlResponse_(response, req.url)) {
-                    try {
-                        yield cache.put("./index.html", response.clone());
-                    }
-                    catch (_) { }
-                }
-                return response;
-            }));
             // Prefer the latest HTML. Offline/slow network still uses the app shell.
             if (cached) {
                 const outcome = yield Promise.race([
