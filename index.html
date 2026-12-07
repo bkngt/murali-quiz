@@ -155,7 +155,7 @@
     <title>BK Murali Quiz</title>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;500;600;700;800;900&amp;family=Noto+Serif+Devanagari:wght@600;700;800;900&amp;family=Poppins:wght@400;500;600;700;800&amp;family=Rozha+One&amp;family=Yatra+One&amp;display=swap" media="print" onload="this.media='all'">
     
-    <link rel="manifest" href="manifest.json?v=v118.1.7">
+    <link rel="manifest" href="manifest.json?v=v118.1.8">
     <link rel="apple-touch-icon" sizes="180x180" href="https://cdn-icons-png.flaticon.com/512/3176/3176298.png">
     <link rel="icon" type="image/png" sizes="192x192" href="https://cdn-icons-png.flaticon.com/512/3176/3176298.png">
     <script async src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
@@ -2218,7 +2218,7 @@ if (installBtn) {
 // नयाँ SW download हुन्छ, तर चलिरहेको exam/page लाई forced reload हुँदैन।
 if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => {
-        navigator.serviceWorker.register('sw.js?v=v118.1.7').then(reg => {
+        navigator.serviceWorker.register('sw.js?v=v118.1.8').then(reg => {
             reg.update().catch(() => { });
             function notifyWaiting() { if (reg.waiting && navigator.serviceWorker.controller && !isQuizActive && !isExamSecurityCheckInProgress) {
                 // Waiting worker activates on normal close; no disruptive message.
@@ -2245,7 +2245,7 @@ if ('serviceWorker' in navigator) {
 // 2. GLOBAL VARIABLES & CONFIGURATION
 // ==========================================
 const API_URL = "https://script.google.com/macros/s/AKfycbx815jJ32y6Hiid4oE_5oYvlC667su9uCXpizS8fpNLEPTY4QV1Yz_g7tGvob_JjTgBaQ/exec";
-const APP_VERSION = "118.1.7";
+const APP_VERSION = "118.1.8";
 // The visible footer uses the same value as the application's cache/reload version.
 try {
     var footerVer = document.getElementById('app-version-label');
@@ -12494,6 +12494,7 @@ body[data-theme="dark"] #view-chart.mq-v115-ready .mq-v115-time{background:#2444
     if(!initialized||window.getComputedStyle(view).display==='none')return;
     var r=form.getBoundingClientRect();
     var reserved=(window.innerWidth<=600?160:82);
+    if(!isSmall()){form.style.removeProperty('--mq-chart-available');return;}
     var h=Math.max(255,Math.min(720,window.innerHeight-r.top-reserved));
     form.style.setProperty('--mq-chart-available',h+'px');
   }
@@ -14188,6 +14189,62 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 </style>
 <script id="mq-11812-expiry-refresh">
 (function(){function check(){if(!isQuizActive&&!isExamSecurityCheckInProgress){mqPruneExpiredAttempts11812_();}}window.addEventListener('pageshow',check);window.addEventListener('online',check);document.addEventListener('visibilitychange',function(){if(!document.hidden)check();});})();
+</script>
+
+<style id="mq-11818-layout">
+/* Desktop: natural document flow, no compressed flex children or floating submit overlay. */
+#view-chart.mq-v115-ready .mq-v118-status [hidden]{display:none!important}
+#view-chart.mq-v115-ready .mq-v118-status>button{width:auto!important;flex:0 0 auto!important;min-width:64px}
+#view-chart.mq-v115-ready .mq-v118-status>span{flex:1 1 140px;min-width:0}
+#view-chart.mq-v115-ready #chart-grid-container>.chart-section-v2.mq-v115-current{flex:0 0 auto!important;height:auto!important;max-height:none!important;box-sizing:border-box!important}
+#view-chart.mq-v115-ready #chart-grid-container>.mq-v115-detail-head,#view-chart.mq-v115-ready #chart-grid-container>.mq-v115-detail-steps{flex:0 0 auto!important;height:auto!important;min-height:fit-content;flex-wrap:wrap}
+#view-chart.mq-v115-ready .mq-v115-detail-steps>.mq-v115-mini{flex:1 1 0;width:auto!important;white-space:normal!important;box-sizing:border-box}
+#view-chart.mq-v115-ready .mq-v115-time-set{flex-wrap:wrap;max-width:100%;box-sizing:border-box}
+#view-chart.mq-v115-ready .mq-confirm-amrit11811{width:auto!important;flex:0 0 auto;max-width:100%}
+#view-chart.mq-v115-ready #chart-grid-container .chart-time-row-v4{flex-wrap:wrap;height:auto!important;max-height:none!important}
+#view-chart.mq-v115-ready #chart-grid-container .chart-time-row-v4 label{min-width:70px!important;overflow-wrap:normal;word-break:normal}
+.mq-fullscreen11818{display:inline-flex;align-items:center;justify-content:center;flex:0 0 36px;width:36px!important;min-width:36px;min-height:36px;padding:4px!important;margin:0!important;border:1px solid var(--border-color);border-radius:9px;background:var(--card-bg);color:var(--text-color);box-shadow:none;font-size:20px;line-height:1;cursor:pointer}
+.mq-fullscreen11818[hidden],body.quiz-mode-active .mq-fullscreen11818{display:none!important}
+#view-chart>div:first-child{gap:8px;flex-wrap:wrap}
+#view-chart>div:first-child>h2{flex:1 1 auto}
+@media(min-width:820px){
+ body.chart-mode-active-v24 .container.mq-v115-wide{max-width:1440px!important;width:calc(100% - 24px)!important;box-sizing:border-box;margin:8px auto!important;padding:14px 18px 84px!important}
+ #view-chart.mq-v115-ready #daily-chart-form.mq-v115-upgraded{height:auto!important;min-height:0!important;max-height:none!important;grid-template-rows:auto auto!important;align-items:start!important;gap:12px!important;padding-bottom:0!important}
+ #view-chart.mq-v115-ready #daily-chart-form.mq-v115-upgraded[data-mq-mode="detail"]{grid-template-columns:minmax(0, .95fr) minmax(0,1.15fr)!important}
+ #view-chart.mq-v115-ready #daily-chart-form.mq-v115-upgraded>.mq-v116-sidebar{height:auto!important;max-height:none!important;min-height:0!important;align-self:start!important;gap:10px!important}
+ #view-chart.mq-v115-ready #daily-chart-form.mq-v115-upgraded .mq-v116-sidebar .mq-v115-tiles{flex:none!important;height:auto!important;max-height:none!important;overflow:visible!important;grid-auto-rows:auto!important;gap:10px!important}
+ #view-chart.mq-v115-ready #daily-chart-form.mq-v115-upgraded[data-mq-mode="detail"] .mq-v115-tiles{grid-template-rows:repeat(4,minmax(96px,auto))!important}
+ #view-chart.mq-v115-ready #daily-chart-form.mq-v115-upgraded[data-mq-mode="home"] .mq-v115-tiles{grid-template-rows:repeat(3,minmax(96px,auto))!important}
+ #view-chart.mq-v115-ready #daily-chart-form.mq-v115-upgraded .mq-v115-tile{height:auto!important;min-height:96px!important;max-height:none!important;box-sizing:border-box!important;gap:4px!important;padding:9px 5px!important;overflow:visible!important}
+ #view-chart.mq-v115-ready .mq-v115-tile>span{flex:0 0 auto!important;max-width:100%;white-space:normal!important;word-break:normal!important;overflow-wrap:normal!important}
+ #view-chart.mq-v115-ready .mq-v115-name{font-size:1rem!important;line-height:1.45!important}
+ #view-chart.mq-v115-ready #daily-chart-form.mq-v115-upgraded[data-mq-mode="detail"]>#chart-grid-container,#view-chart.mq-v115-ready #daily-chart-form.mq-v115-upgraded[data-mq-mode="diary"]>#chart-grid-container{height:auto!important;max-height:none!important;min-height:0!important;overflow:visible!important;align-self:start!important;box-sizing:border-box!important;padding:14px!important;scroll-padding-bottom:0!important}
+ #view-chart.mq-v115-ready #chart-grid-container .chart-time-list-v4{max-width:none!important}
+ #view-chart.mq-v115-ready #chart-grid-container .chart-time-row-v4 label{max-width:none!important}
+ #view-chart.mq-v115-ready #daily-chart-form.mq-v115-upgraded>.chart-submit-wrap-v2{position:static!important;bottom:auto!important;left:auto!important;transform:none!important;grid-column:1/-1!important;grid-row:2!important;width:100%!important;max-width:none!important;margin:0!important;box-sizing:border-box!important;flex-wrap:wrap;z-index:auto!important}
+ #view-chart.mq-v115-ready #daily-chart-form.mq-v115-upgraded[data-mq-mode="diary"]>.chart-submit-wrap-v2{display:none!important}
+ #view-chart.mq-v115-ready .chart-submit-wrap-v2 .chart-final-time-v4{white-space:normal!important;overflow:visible!important}
+}
+@media(min-width:1200px){
+ #view-chart.mq-v115-ready #daily-chart-form.mq-v115-upgraded[data-mq-mode="detail"] .mq-v115-tiles{grid-template-columns:repeat(4,minmax(0,1fr))!important;grid-template-rows:repeat(3,minmax(96px,auto))!important}
+}
+</style>
+<script id="mq-11818-fullscreen">
+(function(){
+ var root=document.documentElement, attempted=false, buttons=[];
+ var request=root.requestFullscreen||root.webkitRequestFullscreen||root.webkitRequestFullScreen||root.msRequestFullscreen;
+ function installed(){try{return navigator.standalone===true||window.matchMedia('(display-mode: fullscreen)').matches||window.matchMedia('(display-mode: standalone)').matches;}catch(e){return false;}}
+ function active(){return !!(document.fullscreenElement||document.webkitFullscreenElement||document.webkitCurrentFullScreenElement||document.msFullscreenElement);}
+ function exam(){return typeof window.mqExamActiveV1161_==='function'&&window.mqExamActiveV1161_();}
+ function paint(){buttons.forEach(function(b){b.hidden=!request||installed();b.textContent=active()?'⤢':'⛶';b.title=active()?'फुलस्क्रिनबाट बाहिर':'फुलस्क्रिन';b.setAttribute('aria-label',b.title);});}
+ function enter(){if(!request||active()||installed()||exam())return;try{var result=request.call(root);if(result&&typeof result.catch==='function')result.catch(function(){});}catch(e){} }
+ function first(e){if(attempted||!e.isTrusted||exam())return;attempted=true;if(e.target&&e.target.closest&&e.target.closest('.mq-fullscreen11818'))return;enter();}
+ function add(host,before){if(!host)return;var b=document.createElement('button');b.type='button';b.className='mq-fullscreen11818';b.addEventListener('click',function(){attempted=true;if(exam())return;if(active()){var exit=document.exitFullscreen||document.webkitExitFullscreen||document.webkitCancelFullScreen||document.msExitFullscreen;if(exit)try{var r=exit.call(document);if(r&&r.catch)r.catch(function(){});}catch(e){}}else enter();});host.insertBefore(b,before||null);buttons.push(b);}
+ function init(){var chart=document.querySelector('#view-chart>div:first-child');add(chart,document.getElementById('mq-chart-rank-entry-v1162'));add(document.getElementById('main-header'));paint();if(navigator.userActivation&&navigator.userActivation.isActive){attempted=true;enter();}}
+ document.addEventListener('click',first,true);document.addEventListener('keydown',function(e){if(e.key==='Enter'||e.key===' ')first(e);},true);
+ ['fullscreenchange','webkitfullscreenchange','MSFullscreenChange'].forEach(function(n){document.addEventListener(n,paint);});
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
+})();
 </script>
 </body>
 </html>
