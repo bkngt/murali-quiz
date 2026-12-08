@@ -152,10 +152,80 @@
             }
         } catch (e) {}
     </script>
+    <script id="mq-online-launch-118110">
+(function(){
+    'use strict';
+    // Starts in <head>, independently of external fonts, charts, login or window.load.
+    var current='118.1.10',ready=false,touched=false,checking=false,verified='',lastCheck=0,lastWorkerCheck=0,reg=null,leaving=false;
+    function valid(v){return /^\d{1,5}\.\d{1,5}\.\d{1,5}$/.test(String(v||''));}
+    function cmp(a,b){var x=String(a).split('.'),y=String(b).split('.');for(var i=0;i<3;i++){var n=Number(x[i])-Number(y[i]);if(n)return n>0?1:-1;}return 0;}
+    function visible(el){return !!(el&&!el.hidden&&el.getClientRects().length&&getComputedStyle(el).visibility!=='hidden');}
+    function safe(){
+        if(!ready||document.hidden||leaving||navigator.onLine===false)return false;
+        try{
+            if(typeof isQuizActive==='undefined'||typeof isExamSecurityCheckInProgress==='undefined')return false;
+            if(isQuizActive||isExamSecurityCheckInProgress||window.__mqReviewActiveV114||localStorage.getItem('murali_active_quiz_state'))return false;
+            if(typeof activeStateSaveInFlight!=='undefined'&&activeStateSaveInFlight)return false;
+            if(typeof pendingResultSyncInProgress!=='undefined'&&pendingResultSyncInProgress)return false;
+            if(typeof pendingChartSyncInProgress!=='undefined'&&pendingChartSyncInProgress)return false;
+            if(typeof mqHasPending11813_==='function'&&mqHasPending11813_())return false;
+            if(typeof promptBusy11817_!=='undefined'&&promptBusy11817_)return false;
+            if(visible(document.getElementById('view-chart'))||visible(document.getElementById('loading-box'))||visible(document.getElementById('prompt-editor')))return false;
+            if(Array.prototype.some.call(document.querySelectorAll('.modal-overlay,.mega-modal-overlay'),visible))return false;
+            var murli=document.getElementById('murali-text'),json=document.getElementById('custom-json-input');
+            if((murli&&murli.value.trim())||(json&&json.value.trim()))return false;
+            var ae=document.activeElement;if(ae&&/^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName))return false;
+            return true;
+        }catch(e){return false;}
+    }
+    function url(file){var u=new URL(file,document.baseURI);u.searchParams.set('mq_update_probe',Date.now()+'-'+Math.random().toString(36).slice(2));return u.href;}
+    function get(file){return new Promise(function(resolve,reject){var x=new XMLHttpRequest();x.open('GET',url(file),true);x.timeout=12000;x.onload=function(){if(x.status===200)resolve({text:x.responseText,type:x.getResponseHeader('content-type')||''});else reject(Error('HTTP '+x.status));};x.onerror=x.ontimeout=x.onabort=function(){reject(Error('network unavailable'));};x.send();});}
+    function paint(){var b=document.getElementById('mq-update-ready');if(!b)return;b.hidden=!verified||cmp(verified,current)<=0;b.style.display=b.hidden?'none':'inline-flex';b.textContent=b.hidden?'':'↻ Update v'+verified;b.title='सुरक्षित समयमा नयाँ संस्करण खोल्नुहोस्';}
+    function apply(manual){
+        paint();if(!verified||cmp(verified,current)<=0||!safe()||(!manual&&touched))return false;
+        try{
+            var key='mq_update_attempt_'+verified,old=Number(sessionStorage.getItem(key)||0);
+            // One automatic handoff per target per 2 minutes; failed update never loops.
+            if(!manual&&old&&Date.now()-old<120000)return false;
+            sessionStorage.setItem(key,String(Date.now()));
+        }catch(e){if(!manual)return false;}
+        var u=new URL('index.html',document.baseURI);u.searchParams.set('mq_launch_version',verified);u.searchParams.set('mq_net',String(Date.now()));
+        leaving=true;location.replace(u.href);return true;
+    }
+    function check(force){
+        if(checking||leaving||navigator.onLine===false||document.hidden||(!force&&Date.now()-lastCheck<30000))return;
+        if(ready&&typeof isQuizActive!=='undefined'&&(isQuizActive||isExamSecurityCheckInProgress))return;
+        checking=true;lastCheck=Date.now();
+        get('manifest.json').then(function(m){var v=JSON.parse(m.text).version;if(!valid(v)||cmp(v,current)<=0)return null;
+            return get('index.html').then(function(h){var match=/\bconst APP_VERSION\s*=\s*["']([^"']+)["']/.exec(h.text);
+                if(!/text\/html/i.test(h.type)||!match||match[1]!==v||h.text.indexOf('name="mq-app-shell"')<0||/<script[^>]+src=["'][^"']*(?:local\.adguard|adguard\.com|adguard\.org|userscript\.html)/i.test(h.text))return null;
+                verified=v;paint();apply(false);return v;});
+        }).catch(function(){}).then(function(){checking=false;});
+    }
+    function workerCheck(force){if(!reg||navigator.onLine===false||document.hidden||(!force&&Date.now()-lastWorkerCheck<30000))return;if(ready&&typeof isQuizActive!=='undefined'&&(isQuizActive||isExamSecurityCheckInProgress))return;lastWorkerCheck=Date.now();reg.update().catch(function(){});}
+    ['pointerdown','touchstart','mousedown','keydown','input','change'].forEach(function(n){document.addEventListener(n,function(){touched=true;},true);});
+    function startReady(){ready=true;paint();var b=document.getElementById('mq-update-ready');if(b)b.addEventListener('click',function(){if(!apply(true)){if(typeof showToast==='function')showToast('परीक्षा/चार्ट/सम्पादन वा Sync सकिएपछि एप पुनः खोल्नुहोस्।','warning');}});apply(false);}
+    if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',startReady);else startReady();
+    // Remove the one-time handoff marker after arrival; keep regular installed start_url stable.
+    try{var here=new URL(location.href);if(here.searchParams.get('mq_launch_version')===current){here.searchParams.delete('mq_launch_version');here.searchParams.delete('mq_net');history.replaceState(history.state,'',here.href);}}catch(e){}
+    if('serviceWorker' in navigator){
+        function register(){return navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).catch(function(){return navigator.serviceWorker.register('sw.js');});}
+        register().then(function(r){reg=r;workerCheck(true);}).catch(function(){});
+        navigator.serviceWorker.addEventListener('controllerchange',function(){check(true);});
+    }
+    function reopen(){workerCheck(false);check(false);if(verified)apply(false);}
+    window.addEventListener('online',function(){workerCheck(true);check(true);});
+    window.addEventListener('pageshow',reopen);window.addEventListener('focus',reopen);
+    document.addEventListener('visibilitychange',function(){if(!document.hidden)reopen();});
+    check(true);window.addEventListener('load',function(){setTimeout(function(){apply(false);},800);});
+    setTimeout(function(){check(true);workerCheck(false);apply(false);},15000);
+    setInterval(function(){if(!document.hidden){check(false);workerCheck(false);}},300000);
+})();
+    </script>
     <title>BK Murali Quiz</title>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;500;600;700;800;900&amp;family=Noto+Serif+Devanagari:wght@600;700;800;900&amp;family=Poppins:wght@400;500;600;700;800&amp;family=Rozha+One&amp;family=Yatra+One&amp;display=swap" media="print" onload="this.media='all'">
     
-    <link rel="manifest" href="manifest.json?v=v118.1.9">
+    <link rel="manifest" href="manifest.json?v=v118.1.10">
     <link rel="apple-touch-icon" sizes="180x180" href="https://cdn-icons-png.flaticon.com/512/3176/3176298.png">
     <link rel="icon" type="image/png" sizes="192x192" href="https://cdn-icons-png.flaticon.com/512/3176/3176298.png">
     <script async src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
@@ -1700,7 +1770,8 @@ body[data-theme="dark"] #mq-progress-hub-v117 .mq-p117-day{
     <div id="app-footer-version" class="app-footer-version" style="font-size: 0.85rem; color: var(--muted-text-color); text-align: center; font-weight: 700; padding-top: 10px; border-top: 1px dashed var(--border-color); margin-top: 10px;">
         <div style="color: var(--primary-color); font-size: 1.1rem; font-weight: 800; margin-bottom: 2px;">✨ BK Murali Quiz</div>
         <div style="margin-bottom: 4px;">Brahmakumaris NGT, Nepal</div>
-        <div id="app-version-label">Version: 117.2</div>
+        <div id="app-version-label">Version: 118.1.10</div>
+        <button type="button" id="mq-update-ready" hidden style="display:none;font-size:.78rem;padding:5px 10px;margin-top:4px;border-radius:8px;width:auto">Update</button>
     </div>
 </div>
 
@@ -2214,38 +2285,12 @@ if (installBtn) {
         });
     });
 }
-// 107.0.8 AUTO MONTHLY MEGA SOURCE + 60-MINUTE YOGA THRESHOLD
-// नयाँ SW download हुन्छ, तर चलिरहेको exam/page लाई forced reload हुँदैन।
-if ('serviceWorker' in navigator) {
-    window.addEventListener('load', () => {
-        navigator.serviceWorker.register('sw.js?v=v118.1.9').then(reg => {
-            reg.update().catch(() => { });
-            function notifyWaiting() { if (reg.waiting && navigator.serviceWorker.controller && !isQuizActive && !isExamSecurityCheckInProgress) {
-                // Waiting worker activates on normal close; no disruptive message.
-            } }
-            notifyWaiting();
-            var lastSafeCheck=0;
-            function safeUpdateCheck(){if(document.hidden||!navigator.onLine||isQuizActive||isExamSecurityCheckInProgress||Date.now()-lastSafeCheck<60000)return;lastSafeCheck=Date.now();reg.update().then(notifyWaiting).catch(function(){});}
-            window.addEventListener('online',safeUpdateCheck);
-            document.addEventListener('visibilitychange',function(){if(!document.hidden)safeUpdateCheck();});
-            reg.addEventListener('updatefound', function () { var worker = reg.installing; if (worker)
-                worker.addEventListener('statechange', function () { if (worker.state === 'installed')
-                    notifyWaiting(); }); });
-            // Keep SW update checks cheap and never poll while an exam is running.
-            setInterval(() => {
-                if (navigator.onLine && !document.hidden &&
-                    !(typeof window.mqExamActiveV1161_ === 'function' && window.mqExamActiveV1161_())) {
-                    reg.update().catch(() => { });
-                }
-            }, 30 * 60 * 1000);
-        }).catch(err => console.log('SW Reg Failed:', err));
-    });
-}
+// Service Worker registration and version probes are now initialized in the head.
 // ==========================================
 // 2. GLOBAL VARIABLES & CONFIGURATION
 // ==========================================
 const API_URL = "https://script.google.com/macros/s/AKfycbx815jJ32y6Hiid4oE_5oYvlC667su9uCXpizS8fpNLEPTY4QV1Yz_g7tGvob_JjTgBaQ/exec";
-const APP_VERSION = "118.1.9";
+const APP_VERSION = "118.1.10";
 // The visible footer uses the same value as the application's cache/reload version.
 try {
     var footerVer = document.getElementById('app-version-label');
