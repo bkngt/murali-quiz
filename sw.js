@@ -7,10 +7,10 @@ var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, ge
         step((generator = generator.apply(thisArg, _arguments || [])).next());
     });
 };
-/* BK Murali Quiz 118.1.8 Service Worker - Instant Offline-First App Shell + iOS 12.8 & AdGuard Safe */
-const CACHE_NAME = "murali-quiz-v118-1-8";
+/* BK Murali Quiz 118.1.9 Service Worker - Instant Offline-First App Shell + iOS 12.8 & AdGuard Safe */
+const CACHE_NAME = "murali-quiz-v118-1-9";
 const CACHE_PREFIX = "murali-quiz-v";
-const SHELL_VERSION = "118.1.8";
+const SHELL_VERSION = "118.1.9";
 const APP_SHELL = new URL("./index.html", self.registration.scope).href;
 function safeCacheAdd_(cache, url) {
     return __awaiter(this, void 0, void 0, function* () {
