@@ -1,119 +1,91 @@
-var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, generator) {
-    function adopt(value) { return value instanceof P ? value : new P(function (resolve) { resolve(value); }); }
-    return new (P || (P = Promise))(function (resolve, reject) {
-        function fulfilled(value) { try { step(generator.next(value)); } catch (e) { reject(e); } }
-        function rejected(value) { try { step(generator["throw"](value)); } catch (e) { reject(e); } }
-        function step(result) { result.done ? resolve(result.value) : adopt(result.value).then(fulfilled, rejected); }
-        step((generator = generator.apply(thisArg, _arguments || [])).next());
-    });
-};
-/* BK Murali Quiz 118.1.9 Service Worker - Instant Offline-First App Shell + iOS 12.8 & AdGuard Safe */
-const CACHE_NAME = "murali-quiz-v118-1-9";
+/* BK Murali Quiz 118.1.10 — online-first verified shell, offline-safe data. */
+const CACHE_NAME = "murali-quiz-v118-1-10";
 const CACHE_PREFIX = "murali-quiz-v";
-const SHELL_VERSION = "118.1.9";
-const APP_SHELL = new URL("./index.html", self.registration.scope).href;
-function safeCacheAdd_(cache, url) {
-    return __awaiter(this, void 0, void 0, function* () {
-        try {
-            yield cache.add(new Request(url, { cache: "reload" }));
-        }
-        catch (e) {
-            try {
-                yield cache.add(url);
-            }
-            catch (_) { }
-        }
-    });
+const SHELL_VERSION = "118.1.10";
+const APP_SHELL = new URL('./index.html', self.registration.scope).href;
+const MANIFEST = new URL('./manifest.json', self.registration.scope).href;
+const ROOT = new URL('./', self.registration.scope).pathname;
+function validVersion(v) { return /^\d{1,5}\.\d{1,5}\.\d{1,5}$/.test(String(v || '')); }
+function compareVersions(a,b) { var x=String(a).split('.'),y=String(b).split('.'); for(var i=0;i<3;i++){var n=Number(x[i])-Number(y[i]);if(n)return n>0?1:-1;}return 0; }
+function cacheName(v){return CACHE_PREFIX+v.replace(/\./g,'-');}
+function cacheVersion(k){var v=k.slice(CACHE_PREFIX.length).replace(/-/g,'.');return k.indexOf(CACHE_PREFIX)===0&&validVersion(v)?v:null;}
+function freshUrl(url){var u=new URL(url);u.searchParams.set('mq_net',Date.now()+'-'+Math.random().toString(36).slice(2));return u.href;}
+function onlineFetch(url){
+    var options={cache:'no-store',credentials:'same-origin'};
+    var controller=typeof AbortController==='function'?new AbortController():null;
+    if(controller)options.signal=controller.signal;
+    var timer;var network=fetch(freshUrl(url),options);
+    return Promise.race([network,new Promise(function(_,reject){timer=setTimeout(function(){if(controller)controller.abort();reject(new Error('Network timeout'));},12000);})]).then(function(r){clearTimeout(timer);return r;},function(e){clearTimeout(timer);throw e;});
 }
-function isValidHtmlResponse_(response, reqUrl) {
-    return __awaiter(this, void 0, void 0, function* () {
-        if (!response || !response.ok || response.status !== 200)
-            return false;
-        const lowerUrl = String(reqUrl || "").toLowerCase();
-        if (lowerUrl.includes("adguard") || lowerUrl.includes("userscript") || lowerUrl.endsWith(".js"))
-            return false;
-        const ct = (response.headers && response.headers.get("content-type")) || "";
-        if (!ct.toLowerCase().includes("text/html"))
-            return false;
-        try {
-            const html = yield response.clone().text();
-            return html.includes('name="mq-app-shell"') && !/<script[^>]+src=["'][^"']*(?:local\.adguard|adguard\.com|adguard\.org|userscript\.html)/i.test(html);
-        }
-        catch (e) {
-            return false;
-        }
-    });
+function shellVersion(r){
+    if(!r||!r.ok||r.status!==200||!(/text\/html/i.test(r.headers.get('content-type')||'')))return Promise.resolve(null);
+    return r.clone().text().then(function(t){
+        if(t.indexOf('name="mq-app-shell"')<0||/<script[^>]+src=["'][^"']*(?:local\.adguard|adguard\.com|adguard\.org|userscript\.html)/i.test(t))return null;
+        var m=/\bconst APP_VERSION\s*=\s*["']([^"']+)["']/.exec(t);return m&&validVersion(m[1])?m[1]:null;
+    }).catch(function(){return null;});
 }
-self.addEventListener("install", event => {
-    // Do not force a new Service Worker to take over an exam already in progress.
-    event.waitUntil((() => __awaiter(void 0, void 0, void 0, function* () {
-        const cache = yield caches.open(CACHE_NAME);
-        const shell = yield fetch(new Request(APP_SHELL, { cache: "reload" }));
-        if (!(yield isValidHtmlResponse_(shell, APP_SHELL)) || !(yield shell.clone().text()).includes('const APP_VERSION = "' + SHELL_VERSION + '"'))
-            throw new Error("Matching app shell unavailable; retry on next update check");
-        yield cache.put(APP_SHELL, shell);
-        yield safeCacheAdd_(cache, "./manifest.json");
-    }))());
+function manifestVersion(r){return r&&r.ok?r.clone().json().then(function(m){return validVersion(m.version)?m.version:null;}).catch(function(){return null;}):Promise.resolve(null);}
+function storeShell(r,v){return caches.open(cacheName(v)).then(function(c){return c.put(APP_SHELL,r.clone());}).catch(function(){});}
+function readLatestShell(){
+    return caches.keys().then(function(keys){
+        var versions=keys.filter(function(k){return cacheVersion(k)!==null;}).sort(function(a,b){return compareVersions(cacheVersion(b),cacheVersion(a));});
+        function next(i){if(i>=versions.length)return Promise.resolve(null);return caches.open(versions[i]).then(function(c){return c.match(APP_SHELL,{ignoreSearch:true});}).then(function(r){return shellVersion(r).then(function(v){return v&&v===cacheVersion(versions[i])?{r:r,v:v}:next(i+1);});});}
+        return next(0);
+    }).catch(function(){return null;});
+}
+function networkShell(){return onlineFetch(APP_SHELL).then(function(r){return shellVersion(r).then(function(v){if(!v)throw new Error('Invalid app shell');return storeShell(r,v).then(function(){return {r:r,v:v};});});});}
+function unavailable(){return new Response('BK Murali Quiz: सुरक्षित पेज लोड भएन। इन्टरनेट जाँचेर पुनः खोल्नुहोस्।',{status:503,headers:{'Content-Type':'text/plain; charset=utf-8'}});}
+self.addEventListener('install',function(event){
+    event.waitUntil(Promise.all([onlineFetch(APP_SHELL),onlineFetch(MANIFEST)]).then(function(rs){
+        return Promise.all([shellVersion(rs[0]),manifestVersion(rs[1])]).then(function(vs){
+            if(vs[0]!==SHELL_VERSION||vs[1]!==SHELL_VERSION)throw new Error('Deployment not yet coherent');
+            return caches.open(CACHE_NAME).then(function(c){return Promise.all([c.put(APP_SHELL,rs[0]),c.put(MANIFEST,rs[1])]);});
+        });
+    }).then(function(){
+        // Safe takeover of fetch routing only. Never reload or message an existing page.
+        // Existing exam/Chart/AI requests are in memory or cross-origin and remain untouched.
+        return self.skipWaiting();
+    }));
 });
-self.addEventListener("activate", event => {
-    event.waitUntil((() => __awaiter(void 0, void 0, void 0, function* () {
-        const keys = yield caches.keys();
-        yield Promise.all(keys.filter(key => key.startsWith(CACHE_PREFIX) && key !== CACHE_NAME).map(key => caches.delete(key)));
-        // Existing pages keep their original controller until the next navigation.
-    }))());
+self.addEventListener('activate',function(event){
+    // Retain two earlier complete shells and all newer shells; no user storage is touched.
+    event.waitUntil(caches.keys().then(function(keys){
+        var older=keys.filter(function(k){var v=cacheVersion(k);return v&&compareVersions(v,SHELL_VERSION)<0;}).sort(function(a,b){return compareVersions(cacheVersion(b),cacheVersion(a));});
+        return Promise.all(older.slice(2).map(function(k){return caches.delete(k);}));
+    }).catch(function(){}));
+    // No clients.claim(), no controllerchange reload, no forced navigation in other tabs.
 });
-self.addEventListener("fetch", event => {
-    const req = event.request;
-    if (req.method !== "GET")
-        return;
-    const url = new URL(req.url);
-    if (url.origin !== self.location.origin)
-        return; // never intercept AdGuard/Google/CDN responses
-    const appUrl = new URL(APP_SHELL);
-    const isPage = url.pathname === appUrl.pathname || url.pathname === new URL("./", appUrl).pathname;
-    if (req.mode === "navigate" && !isPage)
-        return;
-    // Keep the network refresh alive even if the offline shell wins the race.
-    const fromNet = isPage ? fetch(req, { cache: "no-store" }).then((response) => __awaiter(void 0, void 0, void 0, function* () {
-        if ((yield isValidHtmlResponse_(response, req.url)) && (yield response.clone().text()).includes('const APP_VERSION = "' + SHELL_VERSION + '"')) {
-            try { const pageCache = yield caches.open(CACHE_NAME); yield pageCache.put("./index.html", response.clone()); } catch (_) { }
+self.addEventListener('fetch',function(event){
+    var req=event.request;if(req.method!=='GET')return;
+    var u=new URL(req.url);if(u.origin!==self.location.origin)return;
+    var isPage=u.pathname===new URL(APP_SHELL).pathname||u.pathname===ROOT;
+    var isManifest=u.pathname===new URL(MANIFEST).pathname;
+    // Version probes must never silently return cached metadata or a stale HTML shell.
+    if(u.searchParams.has('mq_update_probe')&&(isPage||isManifest)){
+        event.respondWith(isPage?networkShell().then(function(x){return x.r;}).catch(unavailable):onlineFetch(MANIFEST).catch(unavailable));return;
+    }
+    if(req.mode==='navigate'&&!isPage)return;
+    if(isPage){
+        var launch=u.searchParams.get('mq_launch_version');
+        var cache=readLatestShell();
+        // A verified handoff may use the exact already-downloaded new shell immediately.
+        // Ordinary starts always attempt the network, even if a cache exists.
+        if(validVersion(launch)){
+            event.respondWith(cache.then(function(c){if(c&&compareVersions(c.v,launch)>=0)return c.r;return pageFromNetwork(c); }));return;
         }
-        return response;
-    })) : null;
-    if (fromNet) event.waitUntil(fromNet.then(() => {}, () => {}));
-    event.respondWith((() => __awaiter(void 0, void 0, void 0, function* () {
-        const cache = yield caches.open(CACHE_NAME);
-        if (isPage) {
-            const cached = (yield cache.match("./index.html", { ignoreSearch: true })) || (yield cache.match(req, { ignoreSearch: true }));
-            // Prefer the latest HTML. Offline/slow network still uses the app shell.
-            if (cached) {
-                const outcome = yield Promise.race([
-                    fromNet.then(r => ({ ok: true, r }), () => ({ ok: false })),
-                    new Promise(resolve => setTimeout(() => resolve({ ok: false }), 2600))
-                ]);
-                if (outcome.ok && (yield isValidHtmlResponse_(outcome.r, req.url)))
-                    return outcome.r;
-                fromNet.catch(() => { });
-                return cached;
-            }
-            const response = yield fromNet;
-            if (yield isValidHtmlResponse_(response, req.url))
-                return response;
-            return new Response("BK Murali Quiz: सुरक्षित पेज लोड भएन। इन्टरनेट जाँचेर पुनः खोल्नुहोस्।", { status: 503, headers: { "Content-Type": "text/plain; charset=utf-8" } });
-        }
-        const cached = yield cache.match(req);
-        try {
-            const response = yield fetch(req);
-            if (response && response.ok) {
-                cache.put(req, response.clone()).catch(() => { });
-                return response;
-            }
-            return cached || response;
-        }
-        catch (e) {
-            if (cached)
-                return cached;
-            throw e;
-        }
-    }))());
+        var net=networkShell().catch(function(){return null;});
+        event.waitUntil(net.then(function(){}));
+        event.respondWith(cache.then(function(c){return choosePage(c,net);}));return;
+    }
+    if(isManifest){
+        event.respondWith(onlineFetch(MANIFEST).then(function(r){if(!r.ok)throw Error('manifest unavailable');return r;}).catch(function(){return caches.open(CACHE_NAME).then(function(c){return c.match(MANIFEST);}).then(function(r){return r||unavailable();});}));return;
+    }
+    // Other same-origin assets retain ordinary network/fallback behaviour; no external API interception.
+    event.respondWith(caches.open(CACHE_NAME).then(function(c){return fetch(req).then(function(r){if(r&&r.ok){c.put(req,r.clone()).catch(function(){});return r;}return c.match(req).then(function(old){return old||r;});}).catch(function(e){return c.match(req).then(function(old){if(old)return old;throw e;});});}));
+    function pageFromNetwork(c){return choosePage(c,networkShell().catch(function(){return null;}));}
+    function choosePage(c,net){
+        // Slow connection: open saved shell after 3 seconds, keep network fetch alive.
+        var timer;var outcome=c?Promise.race([net,new Promise(function(resolve){timer=setTimeout(function(){resolve(null);},3000);})]):net;
+        return outcome.then(function(n){clearTimeout(timer);if(n&&(!c||compareVersions(n.v,c.v)>=0))return n.r;if(c)return c.r;return unavailable();});
+    }
 });
