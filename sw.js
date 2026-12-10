@@ -1,7 +1,7 @@
-/* BK Murali Quiz 118.1.10 — online-first verified shell, offline-safe data. */
-const CACHE_NAME = "murali-quiz-v118-1-10";
+/* BK Murali Quiz 120.0.0 — online-first verified shell, offline-safe data. */
+const CACHE_NAME = "murali-quiz-v120-0-0";
 const CACHE_PREFIX = "murali-quiz-v";
-const SHELL_VERSION = "118.1.10";
+const SHELL_VERSION = "120.0.0";
 const APP_SHELL = new URL('./index.html', self.registration.scope).href;
 const MANIFEST = new URL('./manifest.json', self.registration.scope).href;
 const ROOT = new URL('./', self.registration.scope).pathname;
