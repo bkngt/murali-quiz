@@ -155,8 +155,9 @@
     <script id="mq-online-launch-118111">
 (function(){
     'use strict';
-    // Starts in <head>, independently of external fonts, charts, login or window.load.
-    var current='120.1.0',ready=false,touched=false,checking=false,verified='',lastCheck=0,lastWorkerCheck=0,reg=null,leaving=false,manualUntil=0;
+    // v120.2.0: Starts in <head>, independently of external fonts, charts, login or window.load.
+    // Passive scroll/tap no longer blocks safe automatic version sync on launch/reopen.
+    var current='120.2.0',ready=false,edited=false,checking=false,verified='',lastCheck=0,lastWorkerCheck=0,reg=null,leaving=false,manualUntil=0;
     function valid(v){return /^\d{1,5}\.\d{1,5}\.\d{1,5}$/.test(String(v||''));}
     function cmp(a,b){var x=String(a).split('.'),y=String(b).split('.');for(var i=0;i<3;i++){var n=Number(x[i])-Number(y[i]);if(n)return n>0?1:-1;}return 0;}
     function visible(el){return !!(el&&!el.hidden&&el.getClientRects().length&&getComputedStyle(el).visibility!=='hidden');}
@@ -181,32 +182,49 @@
     }
     function url(file){var u=new URL(file,document.baseURI);u.searchParams.set('mq_update_probe',Date.now()+'-'+Math.random().toString(36).slice(2));return u.href;}
     function get(file){return new Promise(function(resolve,reject){var x=new XMLHttpRequest();x.open('GET',url(file),true);x.timeout=12000;x.onload=function(){if(x.status===200)resolve({text:x.responseText,type:x.getResponseHeader('content-type')||''});else reject(Error('HTTP '+x.status));};x.onerror=x.ontimeout=x.onabort=function(){reject(Error('network unavailable'));};x.send();});}
-    function paint(){var b=document.getElementById('mq-update-ready');if(!b)return;b.hidden=!verified||cmp(verified,current)<=0;b.style.display=b.hidden?'none':'inline-flex';b.textContent=b.hidden?'':'↻ Update v'+verified;b.title='सुरक्षित समयमा नयाँ संस्करण खोल्नुहोस्';}
+    function paint(){
+        var hasNew=!!(verified&&cmp(verified,current)>0);
+        var b=document.getElementById('mq-update-ready');
+        if(b){b.hidden=!hasNew;b.style.display=hasNew?'inline-flex':'none';b.textContent=hasNew?'↻ Update v'+verified:'';b.title='सुरक्षित समयमा नयाँ संस्करण खोल्नुहोस्';}
+        var bar=document.getElementById('mq-update-banner1202');
+        if(bar){
+            bar.hidden=!hasNew;
+            var txt=bar.querySelector('[data-mq-ver]');
+            if(txt)txt.textContent='✨ नयाँ संस्करण v'+verified+' तयार छ';
+        }
+    }
     function apply(manual){
-        paint();if(!verified||cmp(verified,current)<=0||!safe()||(!manual&&touched))return false;
+        paint();if(!verified||cmp(verified,current)<=0||!safe()||(!manual&&edited))return false;
         try{
             var key='mq_update_attempt_'+verified,old=Number(sessionStorage.getItem(key)||0);
-            // One automatic handoff per target per 2 minutes; failed update never loops.
-            if(!manual&&old&&Date.now()-old<120000)return false;
+            // One automatic handoff per target per 90 seconds; failed update never loops.
+            if(!manual&&old&&Date.now()-old<90000)return false;
             sessionStorage.setItem(key,String(Date.now()));
         }catch(e){if(!manual)return false;}
         var u=new URL('index.html',document.baseURI);u.searchParams.set('mq_launch_version',verified);u.searchParams.set('mq_net',String(Date.now()));
         leaving=true;location.replace(u.href);return true;
     }
     function check(force){
-        if(checking||leaving||navigator.onLine===false||document.hidden||(!force&&Date.now()-lastCheck<30000))return;
+        if(checking||leaving||navigator.onLine===false||document.hidden||(!force&&Date.now()-lastCheck<10000))return;
         if(ready&&typeof isQuizActive!=='undefined'&&(isQuizActive||isExamSecurityCheckInProgress))return;
         checking=true;lastCheck=Date.now();
-        get('manifest.json').then(function(m){var v=JSON.parse(m.text).version;if(!valid(v)||cmp(v,current)<=0)return null;
+        get('manifest.json').then(function(m){var v=JSON.parse(m.text).version;if(!valid(v)||cmp(v,current)<=0){if(Date.now()<manualUntil&&typeof showToast==='function')showToast('एप नवीनतम संस्करण (v'+current+') मै छ।','success',2500);return null;}
             return get('index.html').then(function(h){var match=/\bconst APP_VERSION\s*=\s*["']([^"']+)["']/.exec(h.text);
                 if(/<script[^>]+src=["'][^"']*(?:local\.adguard|adguard\.com|adguard\.org|userscript\.html)/i.test(h.text)){if(Date.now()<manualUntil&&typeof showToast==='function')showToast('Update HTML मा filter script भेटियो। यस साइटको filtering setting जाँच्नुहोस्; पुरानो सुरक्षित प्रति कायम छ।','warning',7000);return null;}
                 if(!/text\/html/i.test(h.type)||!match||match[1]!==v||h.text.indexOf('name="mq-app-shell"')<0)return null;
                 verified=v;paint();apply(Date.now()<manualUntil);return v;});
         }).catch(function(){if(Date.now()<manualUntil&&typeof showToast==='function')showToast('Version check पूरा भएन। नेटवर्क वा साइट filtering जाँच्नुहोस्; स्थानीय डेटा सुरक्षित छ।','warning',5000);}).then(function(){checking=false;});
     }
-    function workerCheck(force){if(!reg||navigator.onLine===false||document.hidden||(!force&&Date.now()-lastWorkerCheck<30000))return;if(ready&&typeof isQuizActive!=='undefined'&&(isQuizActive||isExamSecurityCheckInProgress))return;lastWorkerCheck=Date.now();reg.update().catch(function(){});}
-    ['pointerdown','touchstart','mousedown','keydown','input','change'].forEach(function(n){document.addEventListener(n,function(){touched=true;},true);});
-    function startReady(){ready=true;paint();var b=document.getElementById('mq-update-ready');if(b)b.addEventListener('click',function(){if(!apply(true)){if(typeof showToast==='function')showToast('परीक्षा/चार्ट/सम्पादन वा Sync सकिएपछि एप पुनः खोल्नुहोस्।','warning');}});apply(false);}
+    function workerCheck(force){if(!reg||navigator.onLine===false||document.hidden||(!force&&Date.now()-lastWorkerCheck<15000))return;if(ready&&typeof isQuizActive!=='undefined'&&(isQuizActive||isExamSecurityCheckInProgress))return;lastWorkerCheck=Date.now();reg.update().catch(function(){});}
+    // Only actual form editing pauses auto-handoff; simple scrolling/tapping does not.
+    ['input','change'].forEach(function(n){document.addEventListener(n,function(){edited=true;},true);});
+    function triggerManualUpdate(){if(!apply(true)){if(typeof showToast==='function')showToast('परीक्षा/चार्ट/सम्पादन वा Sync सकिएपछि अपडेट थिच्नुहोस्।','warning');}}
+    function startReady(){
+        ready=true;paint();
+        var b=document.getElementById('mq-update-ready');if(b)b.addEventListener('click',triggerManualUpdate);
+        var b2=document.getElementById('mq-update-banner-btn1202');if(b2)b2.addEventListener('click',triggerManualUpdate);
+        apply(false);
+    }
     if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',startReady);else startReady();
     // Remove the one-time handoff marker after arrival; keep regular installed start_url stable.
     try{var here=new URL(location.href);if(here.searchParams.get('mq_launch_version')===current){here.searchParams.delete('mq_launch_version');here.searchParams.delete('mq_net');history.replaceState(history.state,'',here.href);}}catch(e){}
@@ -215,79 +233,27 @@
         register().then(function(r){reg=r;workerCheck(true);}).catch(function(){});
         navigator.serviceWorker.addEventListener('controllerchange',function(){check(true);});
     }
-    window.mqCheckVersion119=function(){manualUntil=Date.now()+45000;workerCheck(true);check(true);if(verified)apply(true);};
-    function reopen(){workerCheck(false);check(false);if(verified)apply(false);}
+    window.mqCheckVersion119=function(){manualUntil=Date.now()+45000;edited=false;workerCheck(true);check(true);if(verified)apply(true);};
+    function reopen(){if(safe())edited=false;workerCheck(false);check(false);if(verified)apply(false);}
     window.addEventListener('online',function(){workerCheck(true);check(true);});
     window.addEventListener('pageshow',reopen);window.addEventListener('focus',reopen);
     document.addEventListener('visibilitychange',function(){if(!document.hidden)reopen();});
-    check(true);window.addEventListener('load',function(){setTimeout(function(){apply(false);},800);});
-    setTimeout(function(){check(true);workerCheck(false);apply(false);},15000);
-    setInterval(function(){if(!document.hidden){check(false);workerCheck(false);}},300000);
+    check(true);window.addEventListener('load',function(){setTimeout(function(){apply(false);},400);});
+    setTimeout(function(){check(true);workerCheck(false);apply(false);},12000);
+    setInterval(function(){if(!document.hidden){check(false);workerCheck(false);if(verified&&safe())apply(false);}},180000);
 })();
     </script>
     <title>BK Murali Quiz</title>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;500;600;700;800;900&amp;family=Noto+Serif+Devanagari:wght@600;700;800;900&amp;family=Poppins:wght@400;500;600;700;800&amp;family=Rozha+One&amp;family=Yatra+One&amp;display=swap" media="print" onload="this.media='all'">
     
-    <link rel="manifest" href="manifest.json?v=v120.1.0">
+    <link rel="manifest" href="manifest.json?v=v120.2.0">
     <link rel="apple-touch-icon" sizes="180x180" href="https://cdn-icons-png.flaticon.com/512/3176/3176298.png">
     <link rel="icon" type="image/png" sizes="192x192" href="https://cdn-icons-png.flaticon.com/512/3176/3176298.png">
     <script async src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
-    <script async src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
  
-    <!-- Small in-page fallbacks: charts and ZIP export still work if an ad blocker blocks their CDN. -->
+    <!-- Small in-page fallback: ZIP export still works if an ad blocker blocks JSZip CDN (graphs use built-in SVG engine). -->
     <script id="mq-v112-local-vendor-fallbacks">
     (function() {
-        // Chart.js is preferred. A minimal canvas renderer supports the same line/bar
-        // data shape used by this website if CDN, network or AdGuard blocks it.
-        if (typeof window.Chart === 'undefined') {
-            window.Chart = function(ctx, cfg) {
-                if (!ctx || !ctx.canvas) return;
-                this.ctx = ctx; this.canvas = ctx.canvas;
-                this.config = cfg || {};
-                this.render = function() {
-                    var c=this.ctx, el=this.canvas, bounds=el.getBoundingClientRect();
-                    var w=Math.max(300,Math.round(bounds.width || el.clientWidth || 360));
-                    var h=Math.max(160,Math.round(bounds.height || el.clientHeight || 230));
-                    el.width=w;el.height=h;
-                    var data=this.config.data||{}, labels=data.labels||[], sets=data.datasets||[];
-                    var graph={l:44,r:w-10,t:24,b:h-34},gw=graph.r-graph.l,gh=graph.b-graph.t;
-                    var vals=[];sets.forEach(function(set){(set.data||[]).forEach(function(v){if(v!==null&&v!==undefined&&Number.isFinite(Number(v))) vals.push(Number(v));});});
-                    var optY=(((this.config.options||{}).scales||{}).y||{});
-                    var ymax=Number(optY.max)||Number(optY.suggestedMax)||Math.max(100,...vals,1);
-                    var ymin=Number(optY.min)||0;if(ymax<=ymin)ymax=ymin+1;
-                    var text=getComputedStyle(el).color||'#64748b';
-                    c.clearRect(0,0,w,h);c.lineWidth=1;c.strokeStyle='rgba(140,150,160,.3)';
-                    c.font='11px sans-serif';c.fillStyle=text;c.textAlign='right';
-                    for(var n=0;n<=4;n++){var val=ymin+(ymax-ymin)*(4-n)/4,y=graph.t+gh*n/4;c.beginPath();c.moveTo(graph.l,y);c.lineTo(graph.r,y);c.stroke();c.fillText(String(Math.round(val)),graph.l-5,y+4);}
-                    var gap=gw/Math.max(labels.length,1);
-                    c.textAlign='center';
-                    labels.forEach(function(label,i){
-                        if(i%Math.max(1,Math.ceil(labels.length/9))!==0)return;
-                        c.fillStyle=text;c.fillText(String(label).slice(0,7),graph.l+gap*(i+.5),h-10);
-                    });
-                    sets.forEach(function(set,k){
-                        var points=set.data||[],color=set.borderColor||['#0284c7','#8b5cf6','#10b981'][k%3];
-                        c.strokeStyle=color;c.fillStyle=color;c.lineWidth=2;
-                        if((cfg||{}).type==='bar') {
-                            points.forEach(function(val,i){if(val===null||!Number.isFinite(Number(val)))return;
-                                var x=graph.l+(i+.5)*gap, y=graph.b-gh*(Number(val)-ymin)/(ymax-ymin);
-                                c.fillRect(x-Math.max(1,gap/(sets.length+2)/2)+k*2,y,Math.max(3,gap/(sets.length+2)),graph.b-y);
-                            });
-                        } else {
-                            c.beginPath();var active=false;
-                            points.forEach(function(val,i){if(val===null||!Number.isFinite(Number(val))){active=false;return;}
-                                var x=graph.l+(i+.5)*gap,y=graph.b-gh*(Number(val)-ymin)/(ymax-ymin);
-                                if(!active)c.moveTo(x,y);else c.lineTo(x,y);
-                                active=true;
-                            });c.stroke();
-                        }
-                    });
-                };
-                this.destroy=function(){try{this.ctx.clearRect(0,0,this.canvas.width,this.canvas.height);}catch(_){}};
-                this.render();
-            };
-            window.Chart._mqOfflineFallbackV112=true;
-        }
         // JSZip-compatible stored ZIP fallback, only for text HTML exports used here.
         if (typeof window.JSZip === 'undefined') {
             window.JSZip = function() {
@@ -1213,7 +1179,6 @@ body[data-theme="dark"] #mq-progress-hub-v117 .mq-p117-day{
 #prompt-editor input{box-sizing:border-box;max-width:100%}#prompt-history>div{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;padding:4px 0;border-top:1px solid var(--border-color)}
 #daily-chart-form [data-mq-date-lock]{opacity:.65;cursor:not-allowed}
 </style><style id="mq-compact-manual-118111">
-#api-config-section,#exam-config-section{display:none!important}
 #generator-actions{gap:6px!important;margin-top:.5rem!important}
 #generator-actions #btn-monthly-mega,#generator-actions #btn-custom-mega{padding:.55rem .4rem!important;min-width:0;flex:1 1 42%!important;box-shadow:none!important;line-height:1.35}
 #quiz-config-tools{flex-wrap:wrap;align-items:center;margin-bottom:6px!important}
@@ -1319,6 +1284,7 @@ body[data-theme="dark"] #mq-progress-hub-v117 .mq-p117-day{
         </div>
         <div id="mq-header119" hidden><button type="button" id="mq-refresh119" onclick="mqRefresh119()" title="Refresh &amp; Sync" aria-label="Refresh and sync">↻</button></div>
     </div>
+    <div id="mq-update-banner1202" hidden role="status"><span data-mq-ver>✨ नयाँ संस्करण तयार छ</span><button type="button" id="mq-update-banner-btn1202">↻ Update</button></div>
     <div class="toolbar-one-line" id="top-toolbar">
         <div class="nav-tabs" id="main-tabs" style="display: flex; gap: 2px; background: rgba(0,0,0,0.05); padding: 3px; border-radius: 50px; border: 1px solid var(--border-color); margin: 0;">
             <button type="button" id="tab-gen" class="active" onclick="switchTab('gen')" style="padding: 0.25rem 0.6rem;"><svg class="icon" viewBox="0 0 24 24" style="vertical-align: middle; margin-right: 2px; width: 14px; height: 14px;"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg> <span id="tab-gen-txt">Exam</span></button>
@@ -1788,7 +1754,7 @@ body[data-theme="dark"] #mq-progress-hub-v117 .mq-p117-day{
     
     <div id="app-footer-version" class="app-footer-version" style="font-size: 0.85rem; color: var(--muted-text-color); text-align: center; font-weight: 700; padding-top: 10px; border-top: 1px dashed var(--border-color); margin-top: 10px;">
         <div style="color: var(--primary-color); font-size: 1.1rem; font-weight: 800; margin-bottom: 2px;">✨ BK Murali Quiz</div>
-        <button type="button" id="mq-version119" onclick="if(window.mqCheckVersion119)mqCheckVersion119()" title="Check for updates"><span>Brahmakumaris NGT, Nepal · </span><span id="app-version-label">v120.1.0</span></button>
+        <button type="button" id="mq-version119" onclick="if(window.mqCheckVersion119)mqCheckVersion119()" title="Check for updates"><span>Brahmakumaris NGT, Nepal · </span><span id="app-version-label">v120.2.0</span></button>
         <button type="button" id="mq-update-ready" hidden style="display:none;font-size:.78rem;padding:5px 10px;margin-top:4px;border-radius:8px;width:auto">Update</button>
     </div>
 </div>
@@ -1845,44 +1811,6 @@ body[data-theme="dark"] #mq-progress-hub-v117 .mq-p117-day{
                 <button onclick="toggleAdminStudentView()" id="btn-toggle-view" style="display:none; flex:1; background: var(--bg-color); color: var(--primary-color); border: 2px solid var(--primary-color); box-shadow: none;">👁️ Student View</button>
             </div>
             <button id="install-pwa-btn" style="display:block; width: 100%; margin-top: 10px; background: linear-gradient(135deg, #f59e0b, #ea580c); color: white; border: none; padding: 0.8rem; border-radius: 12px; font-weight: 800; font-size: 1rem; cursor: pointer; box-shadow: 0 4px 10px rgba(245, 158, 11, 0.3);">📱 एप/होम स्क्रिनमा राख्नुहोस्</button>
-        </div>
-
-        <div id="api-config-section">
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
-                <p style="font-size:0.95rem; color: #94a3b8; margin: 0; font-weight:700; display: flex; align-items: center; gap: 8px;">
-                    API Configuration 
-                    <span id="api-status-badge" style="font-size: 0.7rem; padding: 2px 8px; border-radius: 50px; font-weight: 800;"></span>
-                </p>
-                <a href="https://aistudio.google.com/app/apikey" target="_blank" style="color: var(--primary-color); font-size: 0.85rem; font-weight: 700; text-decoration: none; padding: 2px 8px; border: 1px solid var(--primary-color); border-radius: 6px; background: rgba(2, 132, 199, 0.1);">🔑 Get Free Key</a>
-            </div>
-            
-            <div style="text-align:right; margin-bottom:5px;"><a href="https://aistudio.google.com/app/apikey" target="_blank" style="color:var(--primary-color); font-size:0.85rem; font-weight:800; text-decoration:underline;">🔑 Get Free Gemini API Key (यहाँबाट ल्याउनुहोस्)</a></div>
-    <div style="position: relative; display: flex; align-items: center;">
-    <input type="password" id="api-key-input" class="input-field" placeholder="Paste Gemini API Key here..." style="text-align: left; font-family: monospace; font-size: 14px; margin-top:0; padding-right: 45px; width: 100%;">
-                <button type="button" onclick="toggleApiKeyVisibility()" style="position: absolute; right: 5px; background: transparent; border: none; color: #94a3b8; box-shadow: none; width: auto; padding: 5px; cursor: pointer;">
-                    <svg id="eye-icon-api" class="icon" viewBox="0 0 24 24"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
-                </button>
-            </div>
-
-            <div style="display: flex; gap: 8px; margin-top: 10px;">
-                <button onclick="saveAPIKey()" style="background-color: var(--success-color); flex: 1; box-shadow: none;">Save Key</button>
-                <button onclick="deleteAPIKey()" style="background-color: var(--muted-text-color); flex: 1; box-shadow: none;">Clear Key</button>
-            </div>
-        </div>
-        
-        <div id="exam-config-section" style="margin-top: 25px; padding-top: 15px; border-top: 1px dashed var(--border-color);">
-            <p style="font-size:0.95rem; color: #94a3b8; margin: 0 0 10px 0; font-weight:700;">Exam Configuration (Manager Only)</p>
-            <div style="display: flex; gap: 8px; margin-bottom: 10px;">
-                <select id="quiz-level" style="flex: 1; padding: 0.8rem; border-color: #a78bfa; border-radius: 10px; font-size: 1rem; color: #a78bfa; font-weight: 700;">
-                    <option value="expert" selected>🧠 Expert</option><option value="advanced">🔥 Advanced</option><option value="standard">🌱 Standard</option>
-                </select>
-               <select id="ai-model" style="flex: 1; padding: 0.8rem; border-color: var(--primary-color); border-radius: 10px; font-size: 1rem;">
-    <option value="gemini-3.9-flash">🔥 Gemini 3.9 Flash (Future)</option>
-    <option value="gemini-3.8-flash" selected>🚀 Gemini 3.8 Flash</option>
-    <option value="gemini-3.7-flash">⚡ Gemini 3.7 Flash</option>
-    <option value="gemini-3.6-flash">⚡ Gemini 3.6 Flash</option>
-</select>
-            </div>
         </div>
 
         <div id="profile-config-section" style="margin-top: 25px; padding-top: 15px; border-top: 1px dashed var(--border-color);">
@@ -2309,7 +2237,7 @@ if (installBtn) {
 // 2. GLOBAL VARIABLES & CONFIGURATION
 // ==========================================
 const API_URL = "https://script.google.com/macros/s/AKfycbx815jJ32y6Hiid4oE_5oYvlC667su9uCXpizS8fpNLEPTY4QV1Yz_g7tGvob_JjTgBaQ/exec";
-const APP_VERSION = "120.1.0";
+const APP_VERSION = "120.2.0";
 // The visible footer uses the same value as the application's cache/reload version.
 try {
     var footerVer = document.getElementById('app-version-label');
@@ -2690,10 +2618,7 @@ window.shareMemoryTagsWA = function () {
     window.open('https://wa.me/?text=' + encodeURIComponent(text), '_blank');
 };
 window.openSettings = function () { var modal = document.getElementById('settings-modal'); if (!modal)
-    return; modal.style.display = 'flex'; modal.setAttribute('aria-hidden', 'false'); try {
-    checkApiStatus();
-}
-catch (e) { } };
+    return; modal.style.display = 'flex'; modal.setAttribute('aria-hidden', 'false'); };
 window.closeSettings = function () { var modal = document.getElementById('settings-modal'); if (!modal)
     return; modal.style.display = 'none'; modal.setAttribute('aria-hidden', 'true'); };
 window.closeSettingsOnOverlay = function (e) { if (e && e.target && e.target.id === 'settings-modal')
@@ -2723,45 +2648,6 @@ window.toggleDarkMode = function () {
     if (document.getElementById('view-progress').style.display === 'block')
         renderDashboard();
 };
-window.checkApiStatus = function () {
-    let savedKey = localStorage.getItem('murali_gemini_key');
-    let input = document.getElementById('api-key-input');
-    let badge = document.getElementById('api-status-badge');
-    if (savedKey) {
-        input.value = savedKey;
-        badge.innerHTML = "✅ Saved";
-        badge.style.color = "var(--success-color)";
-    }
-    else {
-        input.value = "";
-        badge.innerHTML = "❌ Not Saved";
-        badge.style.color = "var(--danger-color)";
-    }
-};
-window.toggleApiKeyVisibility = function () {
-    let input = document.getElementById('api-key-input');
-    let icon = document.getElementById('eye-icon-api');
-    if (input.type === "password") {
-        input.type = "text";
-        icon.innerHTML = `<path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path><line x1="1" y1="1" x2="23" y2="23"></line>`;
-    }
-    else {
-        input.type = "password";
-        icon.innerHTML = `<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle>`;
-    }
-};
-window.saveAPIKey = function () {
-    const key = document.getElementById('api-key-input').value.trim();
-    if (key) {
-        localStorage.setItem('murali_gemini_key', key);
-        showToast("API Key Stored Securely!", "success");
-        checkApiStatus();
-    }
-    else {
-        showToast("Please enter a valid key.", "error");
-    }
-};
-window.deleteAPIKey = function () { localStorage.removeItem('murali_gemini_key'); document.getElementById('api-key-input').value = ''; showToast("API Key Cleared!", "success"); checkApiStatus(); };
 window.updateLanguageUI = function () {
     lang = document.getElementById('lang-select').value;
     const d = dict[lang] || dict.ne;
@@ -3966,7 +3852,6 @@ window.updateLocalProfile = function () {
                 commitProfile();
                 showToast("Profile Synced to Google Sheet! ☁️", "success");
                 updateProfileBadgeUI();
-                setTimeout(() => { }, 600);
             }
             else {
                 showToast("Google Sheet Sync Error: " + data.message, "error");
@@ -4105,8 +3990,6 @@ function unlockApp() {
             document.getElementById('btn-monthly-mega').style.display = 'block';
             document.getElementById('btn-custom-mega').style.display = 'block';
             document.getElementById('quiz-config-tools').style.display = 'flex';
-            document.getElementById('exam-config-section').style.display = 'none';
-            document.getElementById('api-config-section').style.display = 'none';
             document.getElementById('quiz-area').style.display = 'none';
             document.getElementById('export-saved-section').style.display = 'block';
             document.getElementById('dashboard-skeleton').style.display = 'none';
@@ -4121,8 +4004,6 @@ function unlockApp() {
             document.getElementById('btn-monthly-mega').style.display = 'none';
             document.getElementById('btn-custom-mega').style.display = 'none';
             document.getElementById('quiz-config-tools').style.display = 'none';
-            document.getElementById('exam-config-section').style.display = 'none';
-            document.getElementById('api-config-section').style.display = 'none';
             document.getElementById('export-saved-section').style.display = 'none';
             // 106.3: Dashboard लाई server sync को कारण block नगर्ने।
             // Local cache भए तुरुन्तै देखाऊ; आज/हिजोको cache missing भए Calendar मा
@@ -4743,7 +4624,75 @@ function syncServerQuizzes() {
             const changed = sig !== oldSig;
             const cached = safeJSON('murali_server_quizzes', null);
             const relevantCacheMissing = quizIndexNeedsRelevantCacheRefresh_(idxData.quizzes, cached);
-            const needFull = forceFull || changed || !Array.isArray(cached) || relevantCacheMissing;
+            const hasCache = Array.isArray(cached) && cached.length > 0;
+            // v120.2.0 Delta Sync: fetch only new/updated quiz dates via fetchQuizByDate when <=6 changed.
+            let deltaNeeded = [];
+            let removedDates = false;
+            const cachedByDate = {};
+            if (hasCache) {
+                cached.forEach(q => {
+                    if (q && q.quizDate) cachedByDate[String(q.quizDate).trim()] = q;
+                });
+                const idxDateSet = {};
+                idxData.quizzes.forEach(meta => {
+                    if (!meta || !meta.quizDate) return;
+                    const dKey = String(meta.quizDate).trim();
+                    idxDateSet[dKey] = true;
+                    const localQ = cachedByDate[dKey];
+                    const metaRev = getQuizRevisionValue(meta);
+                    const localRev = localQ ? getQuizRevisionValue(localQ) : 0;
+                    const sameId = localQ && String(localQ.quizId || '') === String(meta.quizId || '');
+                    const sameSwaman = localQ && String(localQ.swaman || '') === String(meta.swaman || '');
+                    const hasQs = localQ && Array.isArray(localQ.quizData) && localQ.quizData.length > 0;
+                    if (!hasQs || localRev < metaRev || (meta.quizId && !sameId) || !sameSwaman) {
+                        deltaNeeded.push(dKey);
+                    }
+                });
+                if (cached.some(q => q && q.quizDate && !idxDateSet[String(q.quizDate).trim()])) {
+                    removedDates = true;
+                }
+            }
+            if (!forceFull && hasCache && deltaNeeded.length === 0 && !relevantCacheMissing) {
+                if (removedDates) {
+                    const keepSet = {};
+                    idxData.quizzes.forEach(m => { if (m && m.quizDate) keepSet[String(m.quizDate).trim()] = true; });
+                    const pruned = cached.filter(q => q && q.quizDate && keepSet[String(q.quizDate).trim()]);
+                    localStorage.setItem('murali_server_quizzes', JSON.stringify(pruned));
+                    populateSavedQuizzes();
+                }
+                if (changed) localStorage.setItem('murali_server_quiz_index', sig);
+                lastQuizIndexSignature = sig;
+                quizCalendarSyncState = 'ready';
+                if (typeof window.loadStudentDashboard === 'function')
+                    loadStudentDashboard();
+                lastServerSyncAt = Date.now();
+                return changed || removedDates;
+            }
+            if (!forceFull && hasCache && deltaNeeded.length > 0 && deltaNeeded.length <= 6) {
+                const fetched = yield Promise.all(deltaNeeded.map(dKey =>
+                    apiPostJSON({ action: 'fetchQuizByDate', quizDate: dKey }, { retries: 1, timeoutMs: 12000 })
+                        .then(res => (res && res.status === 'success' && res.quiz ? res.quiz : null))
+                        .catch(() => null)
+                ));
+                if (fetched.every(Boolean)) {
+                    fetched.forEach(q => { cachedByDate[String(q.quizDate).trim()] = q; });
+                    const merged = [];
+                    idxData.quizzes.forEach(m => {
+                        const dKey = m && m.quizDate ? String(m.quizDate).trim() : '';
+                        if (dKey && cachedByDate[dKey]) merged.push(cachedByDate[dKey]);
+                    });
+                    localStorage.setItem('murali_server_quizzes', JSON.stringify(merged));
+                    localStorage.setItem('murali_server_quiz_index', sig);
+                    lastQuizIndexSignature = sig;
+                    populateSavedQuizzes();
+                    quizCalendarSyncState = 'ready';
+                    if (typeof window.loadStudentDashboard === 'function')
+                        loadStudentDashboard();
+                    lastServerSyncAt = Date.now();
+                    return true;
+                }
+            }
+            const needFull = forceFull || changed || !hasCache || relevantCacheMissing || deltaNeeded.length > 0;
             if (needFull) {
                 const data = yield apiPostJSON({ action: 'fetchQuizzes' }, { retries: 2, timeoutMs: 15000 });
                 if (!data || data.status !== 'success' || !Array.isArray(data.quizzes)) {
@@ -4758,7 +4707,6 @@ function syncServerQuizzes() {
                 localStorage.setItem('murali_server_quiz_index', sig);
                 lastQuizIndexSignature = sig;
                 populateSavedQuizzes();
-                // Quiz revisions refresh silently.
                 quizCalendarSyncState = 'ready';
                 if (typeof window.loadStudentDashboard === 'function')
                     loadStudentDashboard();
@@ -4869,6 +4817,7 @@ window.addEventListener('offline',mqPaintSync11813_);
 document.addEventListener('visibilitychange',function(){if(!document.hidden){mqScheduleUpload11813_(400);mqPaintSync11813_();}});
 setInterval(function(){if(!document.hidden){if(!isQuizActive&&mqHasPending11813_())mqUploadPending11813_();mqPaintSync11813_();}},15000+Math.floor(Math.random()*5000));
 
+let mqLastBgChartsSyncAt1202 = 0;
 function runQuietBackgroundSync() {
     return __awaiter(this, arguments, void 0, function* (forceFull = false, skipQuizCheck = false) {
         quietBackgroundSyncTimer = null;
@@ -4876,14 +4825,18 @@ function runQuietBackgroundSync() {
             return;
         backgroundSyncInProgress = true;
         try {
-            // Startup quiz check भर्खरै सकिएको भए पहिलो cycle मा दोहोर्‍याउँदैन।
-            yield mqUploadPending11813_();
+            // v120.2.0: Upload pending items & check quiz delta concurrently when safe.
+            const tasks = [mqUploadPending11813_()];
             if (!skipQuizCheck && !isQuizActive && !isExamSecurityCheckInProgress)
-                yield syncServerQuizzes(false, !!forceFull);
+                tasks.push(syncServerQuizzes(false, !!forceFull));
+            yield Promise.all(tasks);
             if (isQuizActive || isExamSecurityCheckInProgress)
                 return;
-            // Background मा केवल नयाँ/पेन्डिङ डाटा upload गर्ने; पुरानो इतिहास डाउनलोड नगर्ने।
-            if (!isQuizActive && !isExamSecurityCheckInProgress && !mqHasPending11813_()) yield syncMyChartsFromServer();
+            // Throttle full chart-history pull to once per 15 min in quiet background unless forced.
+            if (!mqHasPending11813_() && (forceFull || Date.now() - mqLastBgChartsSyncAt1202 > 15 * 60 * 1000)) {
+                mqLastBgChartsSyncAt1202 = Date.now();
+                yield syncMyChartsFromServer();
+            }
         }
         catch (e) { }
         finally {
@@ -4893,32 +4846,25 @@ function runQuietBackgroundSync() {
 }
 function startQuizAutoSync() {
     return __awaiter(this, arguments, void 0, function* (isNewVersion = false) {
-        // =========================================================
-        // 105.0 STARTUP SYNC
-        // Online: Server Quiz Index/Quiz Data पहिले जाँच हुन्छ।
-        // New Version: पहिलो पटक full quiz refresh हुन्छ।
-        // Offline: Local cache बाट Dashboard चलिरहन्छ।
-        // =========================================================
         if (window.quizAutoSyncTimer) {
             clearInterval(window.quizAutoSyncTimer);
         }
-        // 106.3: startup sync अब non-blocking छ। Dashboard तुरुन्त खुल्छ;
-        // server index/full quiz refresh background मा चल्छ।
+        // v120.2.0: Run pending uploads & fast delta quiz sync concurrently on launch.
         let startupQuizSyncPromise = Promise.resolve(false);
         if (navigator.onLine && !isQuizActive && !isExamSecurityCheckInProgress) {
             quizCalendarSyncState = 'checking';
-            startupQuizSyncPromise = mqUploadPending11813_().then(function(){if(!isQuizActive&&!isExamSecurityCheckInProgress)return syncServerQuizzes(false,!!isNewVersion);return false;}).catch(e => {
+            const uploadTask = mqUploadPending11813_().catch(() => false);
+            const quizTask = syncServerQuizzes(false, false).catch(e => {
                 console.warn("Startup quiz sync failed:", e);
                 return false;
             });
+            startupQuizSyncPromise = Promise.all([uploadTask, quizTask]).then(res => res[1]);
         }
         else {
             quizCalendarSyncState = 'ready';
         }
-        // Startup quiz index/data request पूरा भएपछि मात्र background cycle सुरु हुन्छ;
-        // यसले एउटै समयमा दोहोरो quiz-index request लाग्ने सम्भावना घटाउँछ।
-        startupQuizSyncPromise.finally(() => scheduleQuietBackgroundSync(3000, false, true));
-        // त्यसपछि हरेक 5 मिनेटमा automatic sync।
+        startupQuizSyncPromise.finally(() => scheduleQuietBackgroundSync(4000, false, true));
+        // Automatic lightweight delta check every 3 minutes while visible.
         window.quizAutoSyncTimer = setInterval(() => {
             if (!document.hidden &&
                 navigator.onLine &&
@@ -4926,7 +4872,7 @@ function startQuizAutoSync() {
                 !isExamSecurityCheckInProgress) {
                 runQuietBackgroundSync(false);
             }
-        }, 5 * 60 * 1000);
+        }, 3 * 60 * 1000);
     });
 }
 document.addEventListener('visibilitychange', () => {
@@ -5161,7 +5107,7 @@ window.loadStudentDashboard = function () {
             let extraTextSize = (isToday || isYesterday) && hasQuiz && !isCompleted && !isPreLaunch ? 'font-size:0.75rem;' : 'font-size:0.65rem;';
             html += `<div style="${boxStyle} ${cursor}" ${clickAction} title="Date: ${i}"><span>${i}</span><span style="${extraTextSize} margin-top:2px;">${statusIcon}</span></div>`;
         }
-        html += `</div></div><div style="margin-top:8px; background:var(--card-bg); padding:10px; border-radius:16px; border:1px solid var(--border-color);"><div style="display:grid; grid-template-columns: 1fr 1fr; gap:8px; font-size:0.8rem; color:#94a3b8; font-weight:700; align-items: center;"><div style="white-space: nowrap;">▶️ : आजको (खेल्न बाँकी)</div><div style="white-space: nowrap;">✅ : सम्पन्न भएको</div><div><button class="btn-small" onclick="forceFullSync()" style="width: 100%; background:var(--primary-gradient); color:white; border:none; font-weight:bold; box-shadow: 0 4px 10px rgba(2, 132, 199, 0.3); padding: 6px 2px; font-size: 0.8rem;">🔄 Refresh</button></div><div><button class="btn-small" onclick="openMonthlyMegaQuickModal()" style="width: 100%; background:linear-gradient(135deg,#f59e0b,#ea580c); color:white; border:none; font-weight:bold; box-shadow: 0 4px 10px rgba(217,119,6,0.25); padding: 6px 2px; font-size: 0.8rem;">🏆 Mega Quiz</button></div></div></div><div id="monthly-mega-slot"></div>`;
+        html += `</div></div><div style="margin-top:8px; background:var(--card-bg); padding:10px; border-radius:16px; border:1px solid var(--border-color);"><div style="display:grid; grid-template-columns: 1fr 1fr; gap:8px; font-size:0.8rem; color:#94a3b8; font-weight:700; align-items: center;"><div style="white-space: nowrap;">▶️ : आजको (खेल्न बाँकी)</div><div style="white-space: nowrap;">✅ : सम्पन्न भएको</div><div><button class="btn-small mq-cal-action1202" onclick="forceFullSync()" style="width: 100%; background:var(--primary-gradient); color:white; border:none; font-weight:800; box-shadow: 0 4px 10px rgba(2, 132, 199, 0.3);">🔄 Refresh</button></div><div><button class="btn-small mq-cal-action1202" onclick="openMonthlyMegaQuickModal()" style="width: 100%; background:linear-gradient(135deg,#f59e0b,#ea580c); color:white; border:none; font-weight:800; box-shadow: 0 4px 10px rgba(217,119,6,0.25);">🏆 Mega Quiz</button></div></div></div><div id="monthly-mega-slot"></div>`;
         const now = new Date();
         const todayStart = dateOnlyLocal_(now);
         const currentMonthViewing = (cy === now.getFullYear() && cm === now.getMonth());
@@ -11352,44 +11298,6 @@ var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, ge
     });
 };
 (function () {
-    // १. Smart Hybrid Quiz Start: डाउनलोड भइसकेको क्वीज ३.५ सेकेन्डभन्दा बढी सर्भरमा नअड्किने
-    var prevStartSpecificQuizV1071 = window.startSpecificQuiz;
-    if (false && typeof prevStartSpecificQuizV1071 === 'function') {
-        window.startSpecificQuiz = function (dateStr) {
-            var arguments_1 = arguments;
-            return __awaiter(this, void 0, void 0, function* () {
-                var cachedList = (typeof safeJSON === 'function') ? safeJSON('murali_server_quizzes', []) : [];
-                var hasLocalCopy = Array.isArray(cachedList) && cachedList.some(function (q) {
-                    return q && String(q.quizDate || '').trim() === String(dateStr || '').trim() && Array.isArray(q.quizData) && q.quizData.length > 0;
-                });
-                if (!navigator.onLine && hasLocalCopy && typeof window.tryOpenCachedQuizOfflineV107_ === 'function') {
-                    if (window.tryOpenCachedQuizOfflineV107_(dateStr, '📱 अफलाइन मोड: डाउनलोड भइसकेको क्वीज तुरुन्तै खुल्दैछ।'))
-                        return;
-                }
-                if (hasLocalCopy && navigator.onLine && typeof window.tryOpenCachedQuizOfflineV107_ === 'function') {
-                    var fastCheckTimedOut = false;
-                    var fastTimer = setTimeout(function () {
-                        fastCheckTimedOut = true;
-                        isExamSecurityCheckInProgress = false;
-                        window.tryOpenCachedQuizOfflineV107_(dateStr, '⚡ सर्भर व्यस्त छ — डाउनलोड भइसकेको क्वीज तुरुन्तै खोलियो!');
-                    }, 3800);
-                    try {
-                        var res = yield prevStartSpecificQuizV1071.apply(this, arguments_1);
-                        clearTimeout(fastTimer);
-                        return res;
-                    }
-                    catch (err) {
-                        clearTimeout(fastTimer);
-                        if (!fastCheckTimedOut) {
-                            window.tryOpenCachedQuizOfflineV107_(dateStr, '📱 डाउनलोड भइसकेको क्वीज खोलियो।');
-                        }
-                        return;
-                    }
-                }
-                return prevStartSpecificQuizV1071.apply(this, arguments_1);
-            });
-        };
-    }
     // २. ActiveState Cloud Sync Throttle: लोकलमा प्रत्येक प्रश्नमा सेभ, गुगल सिटमा प्रत्येक ४ प्रश्नमा मात्र
     window.saveStateToCloud = function (stateObj, forceImmediateCloud) {
         if (!stateObj)
@@ -13169,7 +13077,7 @@ var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, ge
         Promise.resolve().then(function () {
             return __awaiter(this, void 0, void 0, function* () {
                 if (typeof window.syncMyResults === 'function')
-                    yield window.syncMyResults(true);
+                    yield window.syncMyResults(false);
                 var verifiedSomething = false, attempts = 0;
                 var cache = getSaved();
                 var now = Date.now();
@@ -14130,7 +14038,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
  function enter(){if(!request||active()||installed()||exam())return;try{var result=request.call(root);if(result&&typeof result.catch==='function')result.catch(function(){});}catch(e){} }
  function first(e){if(attempted||!e.isTrusted||exam())return;if(e.target&&e.target.closest&&e.target.closest('#btn-rank-quick,[onclick*=Leaderboard]'))return;attempted=true;if(e.target&&e.target.closest&&e.target.closest('.mq-fullscreen11818'))return;enter();}
  function add(host,before){if(!host)return;var b=document.createElement('button');b.type='button';b.className='mq-fullscreen11818';b.addEventListener('click',function(){attempted=true;if(exam())return;if(active()){var exit=document.exitFullscreen||document.webkitExitFullscreen||document.webkitCancelFullScreen||document.msExitFullscreen;if(exit)try{var r=exit.call(document);if(r&&r.catch)r.catch(function(){});}catch(e){}}else enter();});host.insertBefore(b,before||null);buttons.push(b);}
- function init(){var chart=document.querySelector('#view-chart>div:first-child');add(chart,document.getElementById('mq-chart-rank-entry-v1162'));add(document.getElementById('main-header'));paint();if(navigator.userActivation&&navigator.userActivation.isActive){attempted=true;enter();}}
+ function init(){var chart=document.querySelector('#view-chart>div:first-child');add(chart,document.getElementById('mq-chart-rank-entry-v1162'));add(document.getElementById('mq-header119')||document.getElementById('main-header'));paint();if(navigator.userActivation&&navigator.userActivation.isActive){attempted=true;enter();}}
  document.addEventListener('click',first,true);document.addEventListener('keydown',function(e){if(e.key==='Enter'||e.key===' ')first(e);},true);
  ['fullscreenchange','webkitfullscreenchange','MSFullscreenChange'].forEach(function(n){document.addEventListener(n,paint);});
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
@@ -14181,8 +14089,8 @@ body.mq-rank-open119{overflow:hidden}html{scrollbar-gutter:stable}body.mq-rank-o
  function toggle(id){if(id==='mq-dashboard119'&&String(userRole).toLowerCase()!=='admin')return;if(!staff()||!isAdminViewActive||isQuizActive||isExamSecurityCheckInProgress||window.mqBusy119())return;var target=e(id),open=!target.open;panels.forEach(function(k){e(k).open=k===id&&open;});Array.prototype.forEach.call(e('mq-tools119').querySelectorAll('[data-mq-panel]'),function(b){b.setAttribute('aria-expanded',String(b.getAttribute('data-mq-panel')===id&&open));});}
  window.mqReadStatus119=function(kind){if(!staff()||String(userRole).toLowerCase()!=='admin'||isQuizActive||isExamSecurityCheckInProgress)return;var n=e(kind==='auto'?'mq-auto-status119':'mq-backup-status119'),u=String(userPhone);n.hidden=false;n.textContent='Loading…';quizToolRequest('getAdminHealth119',{kind:kind}).then(function(r){if(u!==String(userPhone))return;n.textContent=r.lines.join('\n');},function(err){if(u===String(userPhone))n.textContent='Status unavailable: '+err.message+' — use the Google Sheet menu.';});};
  window.mqHelp119=function(){e('mq-help119').hidden=!e('mq-help119').hidden;};
- window.mqStaffPaint119=function(reset){var privileged=staff(), management=privileged&&isAdminViewActive, busy=isQuizActive||isExamSecurityCheckInProgress||window.mqBusy119()||window.__mqReviewActiveV114===true;document.body.classList.toggle('mq-staff119',management);document.body.classList.toggle('mq-privileged119',privileged);document.body.classList.toggle('mq-review119',window.__mqReviewActiveV114===true);e('mq-header119').hidden=!privileged;e('mq-view119').hidden=!privileged;e('mq-view119').textContent=management?'Student View':String(userRole).toLowerCase()==='manager'?'Manager View':'Admin View';e('mq-studio119').hidden=!management||busy;var nav=e('main-tabs'),rank=e('btn-rank-quick'),view=e('mq-view119'),settings=e('btn-toggle-settings'),language=e('lang-select'),config=e('quiz-config-tools'),header=e('mq-header119');if(management){if(rank.parentNode!==nav)nav.appendChild(rank);if(view.parentNode!==nav)nav.appendChild(view);if(settings.parentNode!==header)header.appendChild(settings);if(language.parentNode!==rankParent)rankParent.appendChild(language);restore();}else{if(rank.parentNode!==rankParent)rankParent.appendChild(rank);if(view.parentNode!==header)header.appendChild(view);if(settings.parentNode!==rankParent)rankParent.insertBefore(settings,rank);if(language.parentNode!==config)config.insertBefore(language,config.firstChild);}mqPaintSync11813_();if(reset){e('mq-auto-status119').hidden=true;e('mq-backup-status119').hidden=true;panels.forEach(function(k){e(k).open=false;});Array.prototype.forEach.call(e('mq-tools119').querySelectorAll('[data-mq-panel]'),function(b){b.setAttribute('aria-expanded','false');});}applyAdminDashboardVisibility_();};
- window.mqRefresh119=function(){if(refreshing||isQuizActive||isExamSecurityCheckInProgress||window.mqBusy119())return;if(navigator.onLine===false){showToast('Offline — local data retained','info');return;}refreshing=true;e('mq-refresh119').disabled=true;if(window.mqCheckVersion119)window.mqCheckVersion119();Promise.resolve(runQuietBackgroundSync(true)).then(function(){if(!isQuizActive&&!window.mqBusy119()&&!window.mqRankOpen119()&&visible(e('view-generator')))loadStudentDashboard();},function(){}).then(function(){refreshing=false;e('mq-refresh119').disabled=false;});};
+ window.mqStaffPaint119=function(reset){var privileged=staff(), management=privileged&&isAdminViewActive, busy=isQuizActive||isExamSecurityCheckInProgress||window.mqBusy119()||window.__mqReviewActiveV114===true;document.body.classList.toggle('mq-staff119',management);document.body.classList.toggle('mq-privileged119',privileged);document.body.classList.toggle('mq-review119',window.__mqReviewActiveV114===true);e('mq-header119').hidden=!privileged;e('mq-view119').hidden=!privileged;e('mq-view119').textContent=management?'Student View':String(userRole).toLowerCase()==='manager'?'Manager View':'Admin View';e('mq-studio119').hidden=!management||busy;var nav=e('main-tabs'),rank=e('btn-rank-quick'),view=e('mq-view119'),settings=e('btn-toggle-settings'),language=e('lang-select'),config=e('quiz-config-tools'),header=e('mq-header119');var fsBtn=document.querySelector('#main-header .mq-fullscreen11818');if(fsBtn){var fsHost=privileged?header:e('main-header');if(fsBtn.parentNode!==fsHost)fsHost.appendChild(fsBtn);}if(management){if(rank.parentNode!==nav)nav.appendChild(rank);if(view.parentNode!==nav)nav.appendChild(view);if(settings.parentNode!==header)header.insertBefore(settings,fsBtn&&fsBtn.parentNode===header?fsBtn:null);if(language.parentNode!==rankParent)rankParent.appendChild(language);restore();}else{if(rank.parentNode!==rankParent)rankParent.appendChild(rank);if(view.parentNode!==header)header.insertBefore(view,fsBtn&&fsBtn.parentNode===header?fsBtn:null);if(settings.parentNode!==rankParent)rankParent.insertBefore(settings,rank);if(language.parentNode!==config)config.insertBefore(language,config.firstChild);}mqPaintSync11813_();if(reset){e('mq-auto-status119').hidden=true;e('mq-backup-status119').hidden=true;panels.forEach(function(k){e(k).open=false;});Array.prototype.forEach.call(e('mq-tools119').querySelectorAll('[data-mq-panel]'),function(b){b.setAttribute('aria-expanded','false');});}applyAdminDashboardVisibility_();};
+ window.mqRefresh119=function(){if(refreshing||isQuizActive||isExamSecurityCheckInProgress||window.mqBusy119())return;if(navigator.onLine===false){showToast('Offline — local data retained','info');return;}refreshing=true;var rb=e('mq-refresh119');if(rb){rb.disabled=true;rb.classList.add('mq-spinning1202');}if(window.mqCheckVersion119)window.mqCheckVersion119();Promise.resolve(runQuietBackgroundSync(false)).then(function(){if(!isQuizActive&&!window.mqBusy119()&&!window.mqRankOpen119()&&visible(e('view-generator')))loadStudentDashboard();},function(){}).then(function(){refreshing=false;if(rb){rb.disabled=false;rb.classList.remove('mq-spinning1202');}});};
  // Reuse the actual import and prompt DOM, not duplicate fields. Legacy visibility IDs remain as markers.
  ['mq-json-details','mq-prompt-tools-details','mq-export-details'].forEach(function(id){e('mq-panel-dock119').appendChild(e(id));});
  Array.prototype.forEach.call(e('mq-tools119').querySelectorAll('[data-mq-panel]'),function(b){b.setAttribute('aria-expanded','false');b.onclick=function(){toggle(b.getAttribute('data-mq-panel'));};});
@@ -14280,5 +14188,114 @@ function mqRefreshRank1201(){var q=mqRankTarget1201;if(!q||q.owner!==String(user
 })();
 </script>
 
+<style id="mq1202-polish">
+/* v120.2.0: Exact vertical/horizontal alignment for Refresh, Settings, Fullscreen & Update banner */
+@keyframes mqSpin1202 { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+#main-header { align-items: center !important; }
+#mq-header119 {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: flex-end !important;
+  gap: 6px !important;
+  flex-wrap: nowrap !important;
+  flex: 0 0 auto !important;
+}
+#mq-header119[hidden] { display: none !important; }
+#mq-header119 > #mq-refresh119,
+#mq-header119 > #btn-toggle-settings,
+#mq-header119 > .mq-fullscreen11818,
+#main-header > .mq-fullscreen11818 {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  flex: 0 0 38px !important;
+  width: 38px !important;
+  min-width: 38px !important;
+  max-width: 38px !important;
+  height: 38px !important;
+  min-height: 38px !important;
+  max-height: 38px !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  line-height: 1 !important;
+  vertical-align: middle !important;
+  box-sizing: border-box !important;
+  border-radius: 10px !important;
+  border: 1px solid var(--border-color) !important;
+  background: var(--card-bg) !important;
+  color: var(--text-color) !important;
+  box-shadow: none !important;
+  transform: none !important;
+}
+#mq-header119 > #mq-refresh119 { font-size: 19px !important; }
+#mq-header119 > #mq-refresh119.mq-spinning1202 { animation: mqSpin1202 .9s linear infinite !important; }
+#mq-header119 > #btn-toggle-settings { font-size: 0 !important; }
+#mq-header119 > #btn-toggle-settings::before { content: '⚙'; font-size: 19px; line-height: 1; display: block; }
+#mq-header119 > .mq-fullscreen11818,
+#main-header > .mq-fullscreen11818 { font-size: 18px !important; }
+#mq-header119 > #mq-view119 {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  height: 38px !important;
+  min-height: 38px !important;
+  padding: 0 10px !important;
+  margin: 0 !important;
+  line-height: 1 !important;
+  box-sizing: border-box !important;
+  border-radius: 10px !important;
+  white-space: nowrap !important;
+}
+#mq-sync-indicator11813 {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  height: 38px !important;
+  min-width: 18px !important;
+  line-height: 1 !important;
+  margin: 0 !important;
+  padding: 0 2px !important;
+  flex: 0 0 auto !important;
+}
+.mq-cal-action1202 {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  min-height: 36px !important;
+  height: 36px !important;
+  padding: 0 8px !important;
+  margin: 0 !important;
+  font-size: 0.82rem !important;
+  line-height: 1 !important;
+  white-space: nowrap !important;
+  box-sizing: border-box !important;
+}
+#mq-update-banner1202 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  margin: 0 0 8px 0;
+  border-radius: 11px;
+  border: 1px solid var(--primary-color);
+  background: rgba(2, 132, 199, 0.10);
+  color: var(--text-color);
+  font-size: 0.84rem;
+  font-weight: 800;
+}
+#mq-update-banner1202[hidden] { display: none !important; }
+#mq-update-banner-btn1202 {
+  width: auto !important;
+  flex: 0 0 auto;
+  min-height: 32px;
+  padding: 4px 12px !important;
+  border-radius: 8px !important;
+  font-size: 0.82rem !important;
+  font-weight: 800 !important;
+  box-shadow: none !important;
+  white-space: nowrap;
+}
+</style>
 </body>
 </html>
