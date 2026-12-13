@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="mq-app-shell" content="BK-Murali-Quiz">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" id="theme-color-meta" content="#f8fafc">
     <meta name="color-scheme" content="light dark">
     <meta name="apple-mobile-web-app-capable" content="yes">
@@ -156,7 +156,7 @@
 (function(){
     'use strict';
     // Starts in <head>, independently of external fonts, charts, login or window.load.
-    var current='120.0.0',ready=false,touched=false,checking=false,verified='',lastCheck=0,lastWorkerCheck=0,reg=null,leaving=false,manualUntil=0;
+    var current='120.1.0',ready=false,touched=false,checking=false,verified='',lastCheck=0,lastWorkerCheck=0,reg=null,leaving=false,manualUntil=0;
     function valid(v){return /^\d{1,5}\.\d{1,5}\.\d{1,5}$/.test(String(v||''));}
     function cmp(a,b){var x=String(a).split('.'),y=String(b).split('.');for(var i=0;i<3;i++){var n=Number(x[i])-Number(y[i]);if(n)return n>0?1:-1;}return 0;}
     function visible(el){return !!(el&&!el.hidden&&el.getClientRects().length&&getComputedStyle(el).visibility!=='hidden');}
@@ -199,9 +199,10 @@
         checking=true;lastCheck=Date.now();
         get('manifest.json').then(function(m){var v=JSON.parse(m.text).version;if(!valid(v)||cmp(v,current)<=0)return null;
             return get('index.html').then(function(h){var match=/\bconst APP_VERSION\s*=\s*["']([^"']+)["']/.exec(h.text);
-                if(!/text\/html/i.test(h.type)||!match||match[1]!==v||h.text.indexOf('name="mq-app-shell"')<0||/<script[^>]+src=["'][^"']*(?:local\.adguard|adguard\.com|adguard\.org|userscript\.html)/i.test(h.text))return null;
+                if(/<script[^>]+src=["'][^"']*(?:local\.adguard|adguard\.com|adguard\.org|userscript\.html)/i.test(h.text)){if(Date.now()<manualUntil&&typeof showToast==='function')showToast('Update HTML मा filter script भेटियो। यस साइटको filtering setting जाँच्नुहोस्; पुरानो सुरक्षित प्रति कायम छ।','warning',7000);return null;}
+                if(!/text\/html/i.test(h.type)||!match||match[1]!==v||h.text.indexOf('name="mq-app-shell"')<0)return null;
                 verified=v;paint();apply(Date.now()<manualUntil);return v;});
-        }).catch(function(){}).then(function(){checking=false;});
+        }).catch(function(){if(Date.now()<manualUntil&&typeof showToast==='function')showToast('Version check पूरा भएन। नेटवर्क वा साइट filtering जाँच्नुहोस्; स्थानीय डेटा सुरक्षित छ।','warning',5000);}).then(function(){checking=false;});
     }
     function workerCheck(force){if(!reg||navigator.onLine===false||document.hidden||(!force&&Date.now()-lastWorkerCheck<30000))return;if(ready&&typeof isQuizActive!=='undefined'&&(isQuizActive||isExamSecurityCheckInProgress))return;lastWorkerCheck=Date.now();reg.update().catch(function(){});}
     ['pointerdown','touchstart','mousedown','keydown','input','change'].forEach(function(n){document.addEventListener(n,function(){touched=true;},true);});
@@ -227,7 +228,7 @@
     <title>BK Murali Quiz</title>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;500;600;700;800;900&amp;family=Noto+Serif+Devanagari:wght@600;700;800;900&amp;family=Poppins:wght@400;500;600;700;800&amp;family=Rozha+One&amp;family=Yatra+One&amp;display=swap" media="print" onload="this.media='all'">
     
-    <link rel="manifest" href="manifest.json?v=v120.0.0">
+    <link rel="manifest" href="manifest.json?v=v120.1.0">
     <link rel="apple-touch-icon" sizes="180x180" href="https://cdn-icons-png.flaticon.com/512/3176/3176298.png">
     <link rel="icon" type="image/png" sizes="192x192" href="https://cdn-icons-png.flaticon.com/512/3176/3176298.png">
     <script async src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
@@ -688,7 +689,6 @@
         #student-leaderboard-modal .sl-row { border-bottom:1px solid var(--border-color); }
         #student-leaderboard-modal .sl-row-me { background:rgba(2,132,199,.12); font-weight:800; }
         @media (max-width:380px) {
-            #student-leaderboard-modal 
         button.close-modal, .close-modal { width: 36px !important; height: 36px !important; min-width: 36px !important; padding: 0 !important; border-radius: 50% !important; display: inline-flex !important; align-items: center !important; justify-content: center !important; box-shadow: none !important; z-index: 20 !important; line-height: 1 !important; }
         .modal-content { padding:.7rem !important; }
             #student-leaderboard-modal .sl-rank-head, #student-leaderboard-modal .sl-rank-cell { width:34px; }
@@ -1329,7 +1329,7 @@ body[data-theme="dark"] #mq-progress-hub-v117 .mq-p117-day{
         <div class="toolbar-group" id="toolbar-right-actions" style="display:flex; justify-content:space-between; width:100%; gap:4px;">
         <a href="https://www.madhubanmurli.org/#ne" id="murli-link" class="murali-link" target="_blank" rel="noopener noreferrer" aria-label="Murali" style="padding:0 8px; font-size:0.75rem; height:32px; border-radius:8px;">📖 Murali</a>
         <button type="button" class="btn-rank-quick" onclick="openMemoryTagsModal('today')" style="background:rgba(139,92,246,0.1); color:#8b5cf6; border:1px solid #d8b4fe; padding:0 8px; font-size:0.75rem; border-radius:8px; height:32px; font-weight:800; display:flex; align-items:center; box-shadow:none;">💎 Tags</button>
-        <button type="button" class="btn-settings-clear" id="btn-toggle-settings" onclick="openSettings()" style="padding:0 8px; font-size:0.75rem; height:32px; border-radius:8px;">⚙️ Set</button>
+        <button type="button" class="btn-settings-clear" id="btn-toggle-settings" title="Settings" aria-label="Settings" onclick="openSettings()" style="padding:0 8px; font-size:0.75rem; height:32px; border-radius:8px;">⚙️ Set</button>
         <button type="button" class="btn-rank-quick" id="btn-rank-quick" onclick="openStudentLeaderboard()" style="padding:0 8px; font-size:0.75rem; height:32px; border-radius:8px;">🏆 Rank</button>
     </div>
     <button type="button" id="mq-view119" hidden onclick="toggleAdminStudentView()">Student View</button>
@@ -1788,7 +1788,7 @@ body[data-theme="dark"] #mq-progress-hub-v117 .mq-p117-day{
     
     <div id="app-footer-version" class="app-footer-version" style="font-size: 0.85rem; color: var(--muted-text-color); text-align: center; font-weight: 700; padding-top: 10px; border-top: 1px dashed var(--border-color); margin-top: 10px;">
         <div style="color: var(--primary-color); font-size: 1.1rem; font-weight: 800; margin-bottom: 2px;">✨ BK Murali Quiz</div>
-        <button type="button" id="mq-version119" onclick="if(window.mqCheckVersion119)mqCheckVersion119()" title="Check for updates"><span>Brahmakumaris NGT, Nepal · </span><span id="app-version-label">v120.0.0</span></button>
+        <button type="button" id="mq-version119" onclick="if(window.mqCheckVersion119)mqCheckVersion119()" title="Check for updates"><span>Brahmakumaris NGT, Nepal · </span><span id="app-version-label">v120.1.0</span></button>
         <button type="button" id="mq-update-ready" hidden style="display:none;font-size:.78rem;padding:5px 10px;margin-top:4px;border-radius:8px;width:auto">Update</button>
     </div>
 </div>
@@ -2145,6 +2145,7 @@ body[data-theme="dark"] #mq-progress-hub-v117 .mq-p117-day{
           <div class="mq-exam-metric-v1165"><span class="mq-metric-icon-v1165">🏅</span><strong id="mq-exam-rank-v1165">—</strong><small>मेरो Rank</small></div>
           <div class="mq-exam-metric-v1165"><span class="mq-metric-icon-v1165">✦</span><strong id="mq-exam-score-v1165">—</strong><small>मेरो अङ्क</small></div>
         </div>
+        <div id="mq-rank-notice1201" role="status" hidden></div><button type="button" id="mq-rank-refresh1201" onclick="mqRefreshRank1201()">↻ Refresh Rank</button>
         <div id="sl-loading" style="text-align:center;padding:20px;font-weight:bold;color:var(--exam-color);">⏳ डाटा लोड हुँदैछ...</div>
         <div id="sl-content" style="display:none;">
             <div style="background:var(--bg-color);border-radius:12px;border:1px solid var(--border-color);overflow:hidden;">
@@ -2308,7 +2309,7 @@ if (installBtn) {
 // 2. GLOBAL VARIABLES & CONFIGURATION
 // ==========================================
 const API_URL = "https://script.google.com/macros/s/AKfycbx815jJ32y6Hiid4oE_5oYvlC667su9uCXpizS8fpNLEPTY4QV1Yz_g7tGvob_JjTgBaQ/exec";
-const APP_VERSION = "120.0.0";
+const APP_VERSION = "120.1.0";
 // The visible footer uses the same value as the application's cache/reload version.
 try {
     var footerVer = document.getElementById('app-version-label');
@@ -4237,6 +4238,7 @@ function apiPostJSON(payload_1) {
                     clearTimeout(timeoutId);
             }
         }
+        if(lastError&&(lastError.name==='TypeError'||lastError.code==='REQUEST_TIMEOUT')){lastError.message='सर्भर सम्पर्क भएन। इन्टरनेट, DNS वा साइटको network filtering जाँच्नुहोस्।';}
         throw lastError || new Error('Request failed');
     });
 }
@@ -4421,7 +4423,7 @@ function syncPendingResults() {
                             item.date === data.date && getQuizRevisionValue(item) === getQuizRevisionValue(data));
                         if (!accepted)
                             continue;
-                        if(result.status === 'success'){ accepted.synced = true; delete accepted.mqReviewReceived11813; syncedCount++; }
+                        if(result.status === 'success'){ accepted.synced = true; accepted.mqAckAt1201=Date.now(); delete accepted.mqReviewReceived11813; syncedCount++; }
                         else { accepted.mqReviewReceived11813 = true; lastError='नतिजा सर्भरमा समीक्षा लागि सुरक्षित छ।'; }
                         localStorage.setItem('murali_progress', JSON.stringify(history));
                     }
@@ -4502,7 +4504,7 @@ function syncMyResults() {
         if (!savedPin)
             return false;
         myResultsSyncInProgress = true;
-        const requestOwner=userPhone;
+        const requestOwner=userPhone, requestAt1201=Date.now();
         try {
             const data = yield apiPostJSON({
                 action: 'fetchMyResults',
@@ -4552,9 +4554,12 @@ function syncMyResults() {
                         synced: true,
                         quizData: sr.reviewData || (existing && existing.quizData) || null,
                         quizRevision: getQuizRevisionValue(sr),
-                        quizId: sr.quizId || (String(sr.date) + '-R' + getQuizRevisionValue(sr))
+                        quizId: sr.quizId || (String(sr.date) + '-R' + getQuizRevisionValue(sr)),
+                        mqAckAt1201: existing && existing.mqAckAt1201 || 0
                     });
                 });
+                // Protect a confirmed result against a stale read racing the save acknowledgement.
+                oldMine.forEach(function(r){if(r&&r.phone===requestOwner&&r.synced===true&&Number(r.mqAckAt1201||0)>=requestAt1201-120000&&!serverMap.has(dateKey(r)))restored.push(r);});
                 // अझै server मा नपुगेका local pending results मात्र जोगाउने।
                 minePending.forEach(p => {
                     const pos = restored.findIndex(item => dateKey(item) === dateKey(p));
@@ -4854,7 +4859,7 @@ function mqUploadPending11813_(){
 function mqScheduleUpload11813_(ms){if(mqUploadTimer11813)clearTimeout(mqUploadTimer11813);mqUploadTimer11813=setTimeout(function(){mqUploadTimer11813=null;mqUploadPending11813_();},ms||200);}
 function mqPaintSync11813_(){
  var p=userPhone;if(!p||p==='N/A')return;var results=safeJSON('murali_progress',[]).filter(function(r){return r&&r.phone===p&&r.synced!==true;}),charts=safeJSON('murali_daily_charts',[]).filter(function(c){return c&&String(c.phone||'').replace(/\D/g,'')===String(p).replace(/\D/g,'')&&c.synced!==true;});
- var e=document.getElementById('mq-sync-indicator11813'),host=document.getElementById('toolbar-right-actions');if(!e&&host){e=document.createElement('span');e.id='mq-sync-indicator11813';e.style.cssText='font-size:.85rem;line-height:1;white-space:nowrap';host.insertBefore(e,host.firstChild);}if(e){e.textContent=!navigator.onLine?'☁︎':(mqUploadPromise11813?'↻':(results.length||charts.length?'☁︎':'✓'));e.title=!navigator.onLine?'अफलाइन':(mqUploadPromise11813?'Sync हुँदै':(results.length||charts.length?'सुरक्षित · Sync/समीक्षा बाँकी':'Sync बाँकी छैन'));e.setAttribute('aria-label',e.title);}
+ var e=document.getElementById('mq-sync-indicator11813'),host=document.body.classList.contains('mq-privileged119')?document.getElementById('mq-header119'):document.getElementById('toolbar-right-actions');if(!e&&host){e=document.createElement('span');e.id='mq-sync-indicator11813';e.style.cssText='font-size:.85rem;line-height:1;white-space:nowrap';}if(e&&host&&e.parentNode!==host)host.insertBefore(e,host.firstChild);if(e){e.textContent=!navigator.onLine?'☁︎':(mqUploadPromise11813?'↻':(results.length||charts.length?'☁︎':'✓'));e.title=!navigator.onLine?'अफलाइन':(mqUploadPromise11813?'Sync हुँदै':(results.length||charts.length?'सुरक्षित · Sync/समीक्षा बाँकी':'Sync बाँकी छैन'));e.setAttribute('aria-label',e.title);e.classList.toggle('mq-sync-idle1201',navigator.onLine&&!mqUploadPromise11813&&!results.length&&!charts.length);}
  var r=document.getElementById('result-sync-status');if(r && results.length===0)r.textContent='☁️ नतिजा सुरक्षित भयो।';
  var c=document.getElementById('chart-cloud-sync-status-v107');if(c && charts.length===0)c.textContent=window._mqChartRejection11817&&window._mqChartRejection11817.owner===String(p)?window._mqChartRejection11817.message+' — स्थानीय प्रति सुरक्षित।':'☁️ चार्ट सुरक्षित भयो।';
 }
@@ -5056,7 +5061,7 @@ window.loadStudentDashboard = function () {
         if (typeof window.mqScheduleExamCalendarVerificationV1161_ === 'function') {
             window.mqScheduleExamCalendarVerificationV1161_(quizMap, historyMap, cy, cm);
         }
-        let html = `<div class="calendar-container"><h3 style="text-align:center; color:var(--exam-color); margin: 0 0 15px 0; font-size:1.3rem;">📅 Exam Calendar <br><span style="font-size:0.9rem; color:#64748b;">${["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"][cm]} ${cy}</span></h3><div style="display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; text-align: center; font-size:0.75rem; font-weight:800; color:#64748b; margin-bottom:10px;"><div style="color:var(--danger-color);">Sun</div><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div style="color:var(--exam-color);">Sat</div></div><div style="display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; text-align: center;">`;
+        let html = `<div class="calendar-container"><h3 style="text-align:center; color:var(--exam-color); margin: 0 0 15px 0; font-size:1.3rem;">📅 Exam Calendar <br><span style="font-size:0.9rem; color:var(--muted-text-color);">${["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"][cm]} ${cy}</span></h3><div style="display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; text-align: center; font-size:0.75rem; font-weight:800; color:var(--muted-text-color); margin-bottom:10px;"><div style="color:var(--danger-color);">Sun</div><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div style="color:var(--exam-color);">Sat</div></div><div style="display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; text-align: center;">`;
         for (let i = 0; i < firstDay; i++)
             html += `<div></div>`;
         let todayDateOnly = new Date(today.getFullYear(), today.getMonth(), today.getDate());
@@ -5071,6 +5076,7 @@ window.loadStudentDashboard = function () {
             let hasQuiz = quizMap[i] ? true : false;
             let calendarDateV1161 = `${cy}-${String(cm + 1).padStart(2, '0')}-${String(i).padStart(2, '0')}`;
             let isCompleted = !!(historyMap[i] || (hasQuiz && verifiedCalendarDatesV1161[calendarDateV1161]));
+            let pending1201=hasQuiz?mqPendingResult1201(quizMap[i].quizDate):null;
             let boxStyle = `padding: 6px 1px; border-radius: 10px; font-weight: 800; font-size: 0.95rem; border: 2px solid var(--border-color); display:flex; flex-direction:column; align-items:center; justify-content:center; min-height:50px; transition:all 0.2s; background:var(--card-bg); overflow:hidden; word-break:break-word; line-height: 1.1;`;
             let statusIcon = ``;
             let clickAction = ``;
@@ -5080,6 +5086,12 @@ window.loadStudentDashboard = function () {
                 statusIcon = `➖`;
                 clickAction = `onclick="showToast('यो दिन एप सुरु भएको थिएन।', 'info')"`;
                 cursor = `cursor:pointer;`;
+            }
+            else if (pending1201 && !isCompleted && !isFuture) {
+                boxStyle += 'background:var(--warning-bg);border-color:var(--warning-color);color:var(--warning-color);';
+                statusIcon = pending1201.mqReviewReceived11813?'Review':'☁ Sync';
+                cursor='cursor:pointer;opacity:1;';
+                clickAction=`onclick="openStudentLeaderboard('${quizMap[i].quizDate}')"`;
             }
             else if (isToday || isYesterday) {
                 if (isCompleted) {
@@ -5568,7 +5580,7 @@ function quizToolRequest(action, values, timeout) {
 var promptRevisionForEdit='',promptOwner11817_='',promptBusy11817_=false;
 function promptDraftKey11817_(){return 'mq_prompt_draft_v11817_'+String(userPhone||'').replace(/\D/g,'');}
 function promptEditStatus11817_(t){document.getElementById('prompt-edit-status').textContent=t;}
-function renderActivePrompt11817_(p){var e=document.getElementById('prompt-active-status');if(e)e.textContent='Active: '+(p.version||p.revision)+(p.updatedAt?' · '+p.updatedAt:' · प्याकेज/पुरानो प्रति')+(p.updatedBy?' · '+p.updatedBy:'');}
+function renderActivePrompt11817_(p){var e=document.getElementById('prompt-active-status');if(e){e.textContent='Active: '+(p.version||p.revision)+(p.updatedAt?' · '+p.updatedAt:' · प्याकेज/पुरानो प्रति')+(p.updatedBy?' · '+p.updatedBy:'');var c=document.querySelector('.mq-copy-prompt');if(c)c.title=e.textContent;}}
 function readQuizPrompt(){return quizToolRequest('getGeneratorPrompt').then(function(r){try{localStorage.setItem('mqQuizPromptCache',JSON.stringify(r.prompt));}catch(e){}renderActivePrompt11817_(r.prompt);return r.prompt;});}
 function storePromptDraft11817_(){if(promptOwner11817_!==String(userPhone)||!promptRevisionForEdit)return;try{localStorage.setItem(promptDraftKey11817_(),JSON.stringify({revision:promptRevisionForEdit,version:document.getElementById('prompt-version').value,text:document.getElementById('prompt-field').value}));promptEditStatus11817_('✓ Draft फोनमा सुरक्षित');}catch(e){promptEditStatus11817_('Draft सुरक्षित भएन।');}}
 function fillPromptEditor11817_(p,d){promptOwner11817_=String(userPhone);promptRevisionForEdit=d?d.revision:p.revision;document.getElementById('prompt-version').value=d?d.version:(p.version||p.revision);document.getElementById('prompt-field').value=d?d.text:p.text;document.getElementById('prompt-editor').hidden=false;promptEditStatus11817_(d?(d.revision===p.revision?'✓ Draft पुनः खोलियो':'पुरानो आधारको Draft — सर्भर प्रति बदलिएको छ; कपी राखेर पुनः मिलाउनुहोस्।'):'सक्रिय प्रोम्प्ट सम्पादन गर्नुहोस्।');}
@@ -6018,10 +6030,10 @@ window.startSpecificQuiz = function (dateStr) {
         // Never allow cached quiz to start when server check fails.
         // =========================================================
         const savedPin = localStorage.getItem('murali_pin') || '';
-        const pendingForDate = safeJSON('murali_progress', []).find(r => r && r.phone === userPhone && r.date === dateStr && r.synced === false);
+        const pendingForDate = mqPendingResult1201(dateStr);
         if (pendingForDate) {
             if (navigator.onLine) mqScheduleUpload11813_(100);
-            mqPaintSync11813_();return;
+            mqPaintSync11813_();showToast(pendingForDate.mqReviewReceived11813?'नतिजा समीक्षा लागि सुरक्षित छ।':'परीक्षा सुरक्षित छ। Sync बाँकी छ; पुनः परीक्षा दिनुपर्दैन।','info');return;
         }
         // 1. Internet is mandatory to START an exam.
         if (!navigator.onLine) {
@@ -6894,13 +6906,9 @@ window.submitQuiz = function () {
 };
 window.openResultRank = function () {
     return __awaiter(this, void 0, void 0, function* () {
-        try {
-            if (window._lastResultSyncPromise)
-                yield window._lastResultSyncPromise;
-        }
-        catch (e) { }
         const isMegaResult = /mega|मेगा|review/i.test(String(currentMurliDate || ''));
         if (isMegaResult) {
+            try{if(window._lastResultSyncPromise)yield window._lastResultSyncPromise;}catch(e){}
             openMegaLeaderboard(currentMurliDate);
         }
         else {
@@ -6915,7 +6923,7 @@ function saveOrReplaceProgress() {
     history.unshift({ id: Date.now(), name: userName, address: userAddress, country: userCountry, phone: userPhone, date: currentMurliDate, score: currentScore, total: currentQuiz.length, percent: Math.round((currentScore / currentQuiz.length) * 100), timeTaken: document.getElementById('timer-text').innerText, time: new Date().toLocaleString('en-GB'), timestamp: Date.now(), recoveryToken: window.mqRecoveryToken11813 || '', weakTags: incorrectTags, quizData: currentQuiz, quizRevision: currentQuizRevision, quizId: currentQuizId, synced: false });
     localStorage.setItem('murali_progress', JSON.stringify(history));
     var resultOwner=userPhone,resultDate=currentMurliDate,resultRev=currentQuizRevision;
-    mqScheduleUpload11813_(100);
+    mqNextUpload11813=0;mqScheduleUpload11813_(100);
     return mqUploadPending11813_().then(function(){var row=safeJSON('murali_progress',[]).find(function(r){return r&&r.phone===resultOwner&&r.date===resultDate&&getQuizRevisionValue(r)===resultRev;});return {ok:!!(row&&row.synced===true),review:!!(row&&row.mqReviewReceived11813)};});
 }
 window.reviewQuiz = function () {
@@ -8676,6 +8684,7 @@ window.openStudentLeaderboard = function (targetDateStr = "") {
     let selectedQuiz = null;
     if (requestedPickerDate)
         selectedQuiz = availableQuizzes.find(q => toPickerDate(q.quizDate) === requestedPickerDate) || null;
+    if (!selectedQuiz && requestedPickerDate && mqLocalResult1201(targetDateStr)) {selectedQuiz={quizDate:targetDateStr};availableQuizzes.push(selectedQuiz);availableQuizzes.sort((a,b)=>parseDateString(b.quizDate)-parseDateString(a.quizDate));}
     if (!selectedQuiz)
         selectedQuiz = availableQuizzes.find(q => toPickerDate(q.quizDate) === todayPickerDate) || availableQuizzes[0] || null;
     if (availableQuizzes.length === 0) {
@@ -8694,8 +8703,9 @@ window.openStudentLeaderboard = function (targetDateStr = "") {
     }
     document.getElementById('student-leaderboard-modal').style.display = 'flex';
     if (selectedQuiz && dateInput.value)
-        fetchStudentLeaderboardData();
+        fetchStudentLeaderboardData(selectedQuiz.quizDate);
     else {
+        mqRankTarget1201=null;mqRankNotice1201('');
         if (typeof window.mqRenderExamSummaryV1165_ === 'function')
             window.mqRenderExamSummaryV1165_(null, 'empty');
         window._examRosterForDownloadV4 = [];
@@ -8807,6 +8817,10 @@ window.fetchStudentLeaderboardData = function () {
         const pickerDate = document.getElementById('sl-date-select').value;
         const matchingQuiz = getExamQuizForPickerDate(pickerDate);
         const targetDateStr = String(overrideTargetDate || (matchingQuiz ? String(matchingQuiz.quizDate).trim() : pickerDate)).trim();
+        mqRankTarget1201={date:targetDateStr,owner:String(userPhone),seq:request119};
+        const requestResultState1201=mqRankState1201(mqLocalResult1201(targetDateStr));
+        mqRankNotice1201(targetDateStr);
+        if(mqPendingResult1201(targetDateStr)&&navigator.onLine)mqUploadPending11813_();
         const loading = document.getElementById('sl-loading');
         const content = document.getElementById('sl-content');
         const myRankBox = document.getElementById('sl-my-rank-box');
@@ -8822,10 +8836,13 @@ window.fetchStudentLeaderboardData = function () {
             return;
         }
         try {
-            const data = yield apiPostJSON({ action: 'getStudentLeaderboard', targetDate: targetDateStr, phone: userPhone, pin: localStorage.getItem('murali_pin') || '', deviceId: getDeviceId() }, { retries: 2, timeoutMs: 15000 });
+            const data = yield apiPostJSON({ action: 'getStudentLeaderboard', targetDate: targetDateStr, freshRank: !!mqLocalResult1201(targetDateStr), phone: userPhone, pin: localStorage.getItem('murali_pin') || '', deviceId: getDeviceId() }, { retries: 2, timeoutMs: 15000 });
             if(request119!==mqRankSeq119||rankOwner119!==String(userPhone)||document.getElementById('student-leaderboard-modal').style.display==='none')return;
             if (!data || data.status !== 'success')
                 throw new Error('exam-leaderboard-failed');
+            mqRankNotice1201(targetDateStr,data);
+            // A save can be acknowledged while this older leaderboard request is in flight.
+            if(Number(data.myRank)<=0&&requestResultState1201!=='synced'&&mqRankState1201(mqLocalResult1201(targetDateStr))==='synced'){setTimeout(function(){if(request119===mqRankSeq119&&rankOwner119===String(userPhone)&&document.getElementById('student-leaderboard-modal').style.display==='flex')fetchStudentLeaderboardData(targetDateStr);},250);}
             if (typeof window.mqRenderExamSummaryV1165_ === 'function')
                 window.mqRenderExamSummaryV1165_(data, 'ready');
             const isAdminViewer = String(userRole || '').trim().toLowerCase() === 'admin';
@@ -8892,14 +8909,14 @@ window.fetchStudentLeaderboardData = function () {
                 myRankBox.style.background = 'rgba(220,38,38,.1)';
                 document.getElementById('sl-my-rank-number').textContent = `— / ${Number(data.total || 0)}`;
                 document.getElementById('sl-my-rank-number').style.color = 'var(--danger-color)';
-                document.getElementById('sl-my-score-text').textContent = 'तपाईंले यो परीक्षा दिनुभएको छैन।';
+                document.getElementById('sl-my-score-text').textContent = mqLocalResult1201(targetDateStr)?'स्थानीय नतिजा सुरक्षित छ; आधिकारिक Rank पुष्टि बाँकी।':'यस मितिको आधिकारिक नतिजा भेटिएन।';
             }
         }
         catch (err) {
             if(request119!==mqRankSeq119||rankOwner119!==String(userPhone)||document.getElementById('student-leaderboard-modal').style.display==='none')return;
             loading.style.display = 'block';
             content.style.display = 'none';
-            loading.innerHTML = '❌ लिडरबोर्ड ल्याउन सकिएन। इन्टरनेट जाँचेर फेरि प्रयास गर्नुहोस्।';
+            loading.textContent = 'लिडरबोर्ड ल्याउन सकिएन। नेटवर्क वा फिल्टर जाँचेर Refresh गर्नुहोस्।';mqRankNotice1201(targetDateStr);
             if (typeof window.mqRenderExamSummaryV1165_ === 'function')
                 window.mqRenderExamSummaryV1165_(null, 'error');
         }
@@ -13099,7 +13116,7 @@ var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, ge
             if (!Array.isArray(list))
                 return false;
             return list.some(function (x) {
-                if (!x || /mega|मेगा|review/i.test(String(x.date || '')))
+                if (!x || String(x.phone||'').replace(/\D/g,'')!==String(phone()).replace(/\D/g,'') || /mega|मेगा|review/i.test(String(x.date || '')))
                     return false;
                 var raw = String(x.date || '').replace(/^'/, '').trim();
                 if (raw === date)
@@ -14164,7 +14181,7 @@ body.mq-rank-open119{overflow:hidden}html{scrollbar-gutter:stable}body.mq-rank-o
  function toggle(id){if(id==='mq-dashboard119'&&String(userRole).toLowerCase()!=='admin')return;if(!staff()||!isAdminViewActive||isQuizActive||isExamSecurityCheckInProgress||window.mqBusy119())return;var target=e(id),open=!target.open;panels.forEach(function(k){e(k).open=k===id&&open;});Array.prototype.forEach.call(e('mq-tools119').querySelectorAll('[data-mq-panel]'),function(b){b.setAttribute('aria-expanded',String(b.getAttribute('data-mq-panel')===id&&open));});}
  window.mqReadStatus119=function(kind){if(!staff()||String(userRole).toLowerCase()!=='admin'||isQuizActive||isExamSecurityCheckInProgress)return;var n=e(kind==='auto'?'mq-auto-status119':'mq-backup-status119'),u=String(userPhone);n.hidden=false;n.textContent='Loading…';quizToolRequest('getAdminHealth119',{kind:kind}).then(function(r){if(u!==String(userPhone))return;n.textContent=r.lines.join('\n');},function(err){if(u===String(userPhone))n.textContent='Status unavailable: '+err.message+' — use the Google Sheet menu.';});};
  window.mqHelp119=function(){e('mq-help119').hidden=!e('mq-help119').hidden;};
- window.mqStaffPaint119=function(reset){var privileged=staff(), management=privileged&&isAdminViewActive, busy=isQuizActive||isExamSecurityCheckInProgress||window.mqBusy119()||window.__mqReviewActiveV114===true;document.body.classList.toggle('mq-staff119',management);document.body.classList.toggle('mq-privileged119',privileged);document.body.classList.toggle('mq-review119',window.__mqReviewActiveV114===true);e('mq-header119').hidden=!privileged;e('mq-view119').hidden=!privileged;e('mq-view119').textContent=management?'Student View':String(userRole).toLowerCase()==='manager'?'Manager View':'Admin View';e('mq-studio119').hidden=!management||busy;var nav=e('main-tabs'),rank=e('btn-rank-quick'),view=e('mq-view119');if(management){if(rank.parentNode!==nav)nav.appendChild(rank);if(view.parentNode!==nav)nav.appendChild(view);restore();}else{if(rank.parentNode!==rankParent)rankParent.appendChild(rank);if(view.parentNode!==e('mq-header119'))e('mq-header119').appendChild(view);}if(reset){e('mq-auto-status119').hidden=true;e('mq-backup-status119').hidden=true;panels.forEach(function(k){e(k).open=false;});Array.prototype.forEach.call(e('mq-tools119').querySelectorAll('[data-mq-panel]'),function(b){b.setAttribute('aria-expanded','false');});}applyAdminDashboardVisibility_();};
+ window.mqStaffPaint119=function(reset){var privileged=staff(), management=privileged&&isAdminViewActive, busy=isQuizActive||isExamSecurityCheckInProgress||window.mqBusy119()||window.__mqReviewActiveV114===true;document.body.classList.toggle('mq-staff119',management);document.body.classList.toggle('mq-privileged119',privileged);document.body.classList.toggle('mq-review119',window.__mqReviewActiveV114===true);e('mq-header119').hidden=!privileged;e('mq-view119').hidden=!privileged;e('mq-view119').textContent=management?'Student View':String(userRole).toLowerCase()==='manager'?'Manager View':'Admin View';e('mq-studio119').hidden=!management||busy;var nav=e('main-tabs'),rank=e('btn-rank-quick'),view=e('mq-view119'),settings=e('btn-toggle-settings'),language=e('lang-select'),config=e('quiz-config-tools'),header=e('mq-header119');if(management){if(rank.parentNode!==nav)nav.appendChild(rank);if(view.parentNode!==nav)nav.appendChild(view);if(settings.parentNode!==header)header.appendChild(settings);if(language.parentNode!==rankParent)rankParent.appendChild(language);restore();}else{if(rank.parentNode!==rankParent)rankParent.appendChild(rank);if(view.parentNode!==header)header.appendChild(view);if(settings.parentNode!==rankParent)rankParent.insertBefore(settings,rank);if(language.parentNode!==config)config.insertBefore(language,config.firstChild);}mqPaintSync11813_();if(reset){e('mq-auto-status119').hidden=true;e('mq-backup-status119').hidden=true;panels.forEach(function(k){e(k).open=false;});Array.prototype.forEach.call(e('mq-tools119').querySelectorAll('[data-mq-panel]'),function(b){b.setAttribute('aria-expanded','false');});}applyAdminDashboardVisibility_();};
  window.mqRefresh119=function(){if(refreshing||isQuizActive||isExamSecurityCheckInProgress||window.mqBusy119())return;if(navigator.onLine===false){showToast('Offline — local data retained','info');return;}refreshing=true;e('mq-refresh119').disabled=true;if(window.mqCheckVersion119)window.mqCheckVersion119();Promise.resolve(runQuietBackgroundSync(true)).then(function(){if(!isQuizActive&&!window.mqBusy119()&&!window.mqRankOpen119()&&visible(e('view-generator')))loadStudentDashboard();},function(){}).then(function(){refreshing=false;e('mq-refresh119').disabled=false;});};
  // Reuse the actual import and prompt DOM, not duplicate fields. Legacy visibility IDs remain as markers.
  ['mq-json-details','mq-prompt-tools-details','mq-export-details'].forEach(function(id){e('mq-panel-dock119').appendChild(e(id));});
@@ -14200,7 +14217,67 @@ function mqRestoreMega120(){if(!mqStaff120())return;var d=safeJSON(mqMegaKey120(
 function mqImportFile120(input){if(!mqStaff120())return;var f=input.files&&input.files[0],owner=String(userPhone);if(!f)return;if(f.size>2*1024*1024){input.value='';return showToast('JSON exceeds 2 MB.','error');}var r=new FileReader();r.onload=function(){if(owner!==String(userPhone)||!mqStaff120())return;var box=document.getElementById('custom-json-input');if(box.value.trim()&&!confirm('Replace current local JSON draft?'))return;box.value=String(r.result||'');mqStoreImport119();};r.onerror=function(){showToast('Could not read JSON file.','error');};r.readAsText(f);input.value='';}
 function mqDraftAction120(action){if(!mqStaff120())return;var box=document.getElementById('custom-json-input'),text=box.value;if(action==='clear'){if(text&&!confirm('Clear local JSON draft?'))return;box.value='';document.getElementById('custom-quiz-date').value='';mqStoreImport119();}else if(action==='copy'){box.focus();box.select();try{if(document.execCommand('copy'))showToast('JSON copied.','success');}catch(e){showToast('Copy selected text manually.','info');}}else if(action==='download'){if(!text)return;var u=URL.createObjectURL(new Blob([text],{type:'application/json'})),a=document.createElement('a');a.href=u;a.download='Quiz_Draft_'+(document.getElementById('custom-quiz-date').value||'undated')+'.json';document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(u);},1000);}}
 // Move existing active prompt status next to language without duplicating a row.
-(function(){var config=document.getElementById('quiz-config-tools'),status=document.querySelector('#mq-studio119 .mq-manual-heading');if(config&&status){config.appendChild(status);config.style.maxWidth='none';config.style.setProperty('grid-template-columns','minmax(85px,1fr) minmax(0,2fr)','important');status.style.alignSelf='center';status.style.height='auto';status.style.minHeight='0';}})();
+(function(){var panel=document.getElementById('mq-prompt-tools-details'),status=document.querySelector('#mq-studio119 .mq-manual-heading');if(panel&&status)panel.insertBefore(status,panel.children[1]||null);})();
+</script>
+
+
+<style id="mq1201-fit">
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%;}
+body.mq-staff119:not(.chart-mode-active-v24):not(.quiz-mode-active):not(.mq-review119) #main-app{max-width:1040px;}
+body.mq-privileged119 #main-header{align-items:center!important;flex-wrap:wrap!important;gap:6px!important;}
+body.mq-privileged119 #main-header>div:first-child{flex:1 1 145px!important;min-width:0;}
+body.mq-privileged119 #profile-badge-container>span{font-size:clamp(12px,3.5vw,15px)!important;line-height:1.35;}
+#mq-header119{flex:0 1 auto;gap:4px;flex-wrap:nowrap;}
+#mq-header119 button,#mq-refresh119,#main-header>.mq-fullscreen11818{min-height:40px!important;min-width:40px!important;}
+#mq-header119 #btn-toggle-settings{width:40px!important;max-width:40px!important;height:40px!important;font-size:0!important;line-height:1!important;padding:0!important;}
+#mq-header119 #btn-toggle-settings::before{content:'⚙';font-size:20px;}
+#mq-sync-indicator11813{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;width:auto!important;min-width:14px;}
+#mq-sync-indicator11813.mq-sync-idle1201{display:none!important;}
+body.mq-staff119 #top-toolbar{display:grid!important;grid-template-columns:minmax(0,1fr);gap:5px!important;padding:5px!important;}
+body.mq-staff119 #main-tabs{width:100%!important;grid-template-columns:repeat(4,minmax(0,1fr)) minmax(0,1.32fr);padding:2px!important;gap:3px!important;}
+body.mq-staff119 #main-tabs>button,body.mq-staff119 #main-tabs>#mq-view119{font-size:clamp(12.5px,3.4vw,15px)!important;height:auto!important;min-height:42px!important;white-space:normal!important;overflow-wrap:normal;word-break:normal;line-height:1.15!important;padding:4px 2px!important;}
+body.mq-staff119 #main-tabs>button svg{width:14px!important;height:14px!important;}
+body.mq-staff119 #toolbar-right-actions{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));width:100%!important;gap:5px!important;justify-content:stretch!important;}
+body.mq-staff119 #toolbar-right-actions>a,body.mq-staff119 #toolbar-right-actions>button,body.mq-staff119 #toolbar-right-actions>select{min-height:40px!important;height:auto!important;max-height:none!important;min-width:0!important;width:100%!important;font-size:clamp(13px,3.5vw,15px)!important;margin:0!important;padding:5px 3px!important;white-space:nowrap;box-sizing:border-box;border-radius:8px!important;}
+body.mq-staff119 #toolbar-right-actions>#lang-select{background:var(--card-bg);color:var(--text-color);border:1px solid var(--border-color);}
+#mq-studio119 #quiz-config-tools{display:none!important;}
+#mq-studio119{padding:6px!important;margin-bottom:8px;}
+#mq-studio119 .mq-manual-v118111{padding:0 0 5px!important;}
+#mq-studio119 .mq-ai-links{grid-template-columns:repeat(4,minmax(0,1fr));gap:4px!important;}
+#mq-studio119 .mq-ai-links>*{min-height:43px!important;font-size:clamp(13px,3.4vw,15px)!important;line-height:1.15!important;padding:4px 2px!important;white-space:normal;overflow-wrap:normal;word-break:normal;display:flex!important;align-items:center;justify-content:center;text-align:center;}
+#mq-tools119>button{min-height:42px!important;font-size:clamp(13px,3.6vw,15px)!important;white-space:normal!important;line-height:1.2!important;overflow-wrap:normal;word-break:normal;}
+#mq-prompt-tools-details .mq-manual-heading{padding:8px;font-size:13px;line-height:1.45;}
+#mq-prompt-tools-details .mq-manual-heading span{font-size:13px;}
+#mq-rank-notice1201{font-size:.9rem;text-align:left;line-height:1.5;padding:8px;border:1px solid var(--border-color);border-radius:8px;color:var(--text-color);margin:5px 0;background:var(--card-bg);}
+#mq-rank-notice1201[hidden]{display:none!important;}
+#mq-rank-refresh1201{width:auto!important;min-height:38px;font-size:13px;margin:3px auto 8px;display:block;box-shadow:none;}
+#memory-tags-modal{padding:8px;box-sizing:border-box;}
+#memory-tags-modal>.modal-content{box-sizing:border-box;width:100%;max-width:660px!important;max-height:calc(100vh - 24px)!important;max-height:calc(100dvh - 24px)!important;min-height:0;}
+#mt-content{font-size:clamp(15px,4vw,18px)!important;line-height:1.7!important;font-weight:500!important;text-align:left!important;white-space:pre-wrap!important;overflow-wrap:break-word;word-break:normal;letter-spacing:normal;min-height:0;padding:12px!important;font-family:'Noto Sans Devanagari',system-ui,sans-serif;}
+#memory-tags-modal .modal-content>div:last-child{flex-shrink:0;}
+@media(max-width:410px){body.mq-staff119 #main-tabs>button svg{display:none!important;}body.mq-staff119 #main-tabs>#mq-view119{font-size:12px!important;}#mq-studio119 .mq-ai-links>a{font-size:13px!important;}}
+@media(max-width:340px){#mq-studio119 .mq-ai-links>*,#mq-studio119 .mq-ai-links>a{font-size:12px!important;}}
+@media(min-width:900px){body.mq-staff119 #top-toolbar{grid-template-columns:minmax(0,5fr) minmax(0,3fr);align-items:center;}body.mq-staff119 #main-tabs{min-width:0;}#mq-tools119{grid-template-columns:repeat(6,minmax(0,1fr));}}
+@media(max-width:600px){
+ body:not(.quiz-mode-active):not(.chart-mode-active-v24) #main-app{padding-bottom:calc(var(--mq-nav-height1201,90px) + 16px + env(safe-area-inset-bottom,0px))!important;overflow:visible!important;min-height:100vh;min-height:100dvh;}
+ body:not(.quiz-mode-active):not(.chart-mode-active-v24) #top-toolbar{height:auto!important;max-height:none!important;overflow:visible!important;}
+ body:not(.mq-staff119) #toolbar-right-actions{flex-wrap:wrap!important;height:auto!important;max-height:none!important;gap:5px!important;}
+ body:not(.mq-staff119) #toolbar-right-actions>button,body:not(.mq-staff119) #toolbar-right-actions>a{flex:1 1 auto;min-height:38px!important;max-height:none!important;height:auto!important;}
+ #mobile-bottom-nav{box-sizing:border-box;bottom:0;padding-bottom:10px;padding-bottom:calc(10px + env(safe-area-inset-bottom,0px));}
+ body.mq-staff119:not(.chart-mode-active-v24):not(.quiz-mode-active) #main-app{padding-bottom:calc(16px + env(safe-area-inset-bottom,0px))!important;}
+}
+</style>
+<script id="mq1201-rank-layout">
+var mqRankTarget1201=null,mqRankNoticeKey1201='',mqRankNoticeState1201='',mqRankLastAuto1201=0;
+function mqSameResultDate1201(a,b){a=String(a||'').trim();b=String(b||'').trim();if(!a||!b)return false;if(a===b)return true;if(/mega|मेगा|review/i.test(a+' '+b))return false;var x=parseDateString(a),y=parseDateString(b);return !!(x&&y&&dateKeyLocal_(x)===dateKeyLocal_(y));}
+function mqLocalResult1201(date){if(!date||!userPhone||userPhone==='N/A')return null;return safeJSON('murali_progress',[]).filter(function(r){return r&&String(r.phone)===String(userPhone)&&mqSameResultDate1201(r.date,date);}).sort(function(a,b){return getQuizRevisionValue(b)-getQuizRevisionValue(a);})[0]||null;}
+function mqPendingResult1201(date){var r=mqLocalResult1201(date);return r&&r.synced!==true?r:null;}
+function mqRankState1201(r){return !r?'none':r.mqReviewReceived11813?'review':r.synced===true?'synced':'pending';}
+function mqRankNotice1201(date,data){var e=document.getElementById('mq-rank-notice1201');if(!e)return;var r=mqLocalResult1201(date),state=mqRankState1201(r);mqRankNoticeKey1201=String(userPhone)+'|'+date;mqRankNoticeState1201=state;if(data&&Number(data.myRank)>0&&(!r||r.synced===true||Number(data.myRankData&&data.myRankData.revision)===getQuizRevisionValue(r))){e.hidden=true;return;}if(!r){e.hidden=true;return;}e.hidden=false;e.textContent='स्थानीय नतिजा: '+Number(r.score||0)+'/'+Number(r.total||0)+' · '+(state==='review'?'Server review pending — पुनः परीक्षा आवश्यक छैन।':state==='pending'?'Sync pending — पुनः परीक्षा नदिनुहोस्।': 'Server मा सुरक्षित; Rank पुष्टि हुँदैछ।');}
+function mqRefreshRank1201(){var q=mqRankTarget1201;if(!q||q.owner!==String(userPhone)||isQuizActive||isExamSecurityCheckInProgress)return;if(navigator.onLine)mqUploadPending11813_();return fetchStudentLeaderboardData(q.date);}
+(function(){var root=document.getElementById('main-app'),nav=document.getElementById('mobile-bottom-nav');function measure(){if(!root||!nav)return;var h=nav.getClientRects().length?nav.getBoundingClientRect().height:0;root.style.setProperty('--mq-nav-height1201',Math.ceil(h)+'px');}window.addEventListener('resize',measure);window.addEventListener('orientationchange',measure);if(window.visualViewport)window.visualViewport.addEventListener('resize',measure);if(typeof ResizeObserver==='function'&&nav)new ResizeObserver(measure).observe(nav);if(typeof MutationObserver==='function')new MutationObserver(measure).observe(document.body,{attributes:true,attributeFilter:['class']});measure();
+ setInterval(function(){var m=document.getElementById('student-leaderboard-modal'),q=mqRankTarget1201;if(!q||!m||m.style.display!=='flex'||q.owner!==String(userPhone)||isQuizActive||isExamSecurityCheckInProgress)return;var state=mqRankState1201(mqLocalResult1201(q.date));if(mqRankNoticeKey1201===String(userPhone)+'|'+q.date&&state!==mqRankNoticeState1201){mqRankNotice1201(q.date);if(state==='synced'&&navigator.onLine&&Date.now()-mqRankLastAuto1201>2000){mqRankLastAuto1201=Date.now();fetchStudentLeaderboardData(q.date);}}},1500);
+})();
 </script>
 
 </body>
