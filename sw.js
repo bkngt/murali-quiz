@@ -1,7 +1,7 @@
-/* BK Murali Quiz 120.1.0 — online-first verified shell, offline-safe data. */
-const CACHE_NAME = "murali-quiz-v120-1-0";
+/* BK Murali Quiz 120.2.0 — online-first verified shell, fast claim, offline-safe data. */
+const CACHE_NAME = "murali-quiz-v120-2-0";
 const CACHE_PREFIX = "murali-quiz-v";
-const SHELL_VERSION = "120.1.0";
+const SHELL_VERSION = "120.2.0";
 const APP_SHELL = new URL('./index.html', self.registration.scope).href;
 const MANIFEST = new URL('./manifest.json', self.registration.scope).href;
 const ROOT = new URL('./', self.registration.scope).pathname;
@@ -48,12 +48,14 @@ self.addEventListener('install',function(event){
     }));
 });
 self.addEventListener('activate',function(event){
-    // Retain two earlier complete shells and all newer shells; no user storage is touched.
+    // Retain two earlier complete shells and all newer shells; claim clients so version checks
+    // immediately use the newly activated worker (page script still obeys all 11 exam/chart safety guards).
     event.waitUntil(caches.keys().then(function(keys){
         var older=keys.filter(function(k){var v=cacheVersion(k);return v&&compareVersions(v,SHELL_VERSION)<0;}).sort(function(a,b){return compareVersions(cacheVersion(b),cacheVersion(a));});
         return Promise.all(older.slice(2).map(function(k){return caches.delete(k);}));
+    }).catch(function(){}).then(function(){
+        return self.clients && typeof self.clients.claim==='function' ? self.clients.claim() : undefined;
     }).catch(function(){}));
-    // No clients.claim(), no controllerchange reload, no forced navigation in other tabs.
 });
 self.addEventListener('fetch',function(event){
     var req=event.request;if(req.method!=='GET')return;
@@ -84,8 +86,8 @@ self.addEventListener('fetch',function(event){
     event.respondWith(caches.open(CACHE_NAME).then(function(c){return fetch(req).then(function(r){if(r&&r.ok){c.put(req,r.clone()).catch(function(){});return r;}return c.match(req).then(function(old){return old||r;});}).catch(function(e){return c.match(req).then(function(old){if(old)return old;throw e;});});}));
     function pageFromNetwork(c){return choosePage(c,networkShell().catch(function(){return null;}));}
     function choosePage(c,net){
-        // Slow connection: open saved shell after 3 seconds, keep network fetch alive.
-        var timer;var outcome=c?Promise.race([net,new Promise(function(resolve){timer=setTimeout(function(){resolve(null);},3000);})]):net;
+        // Allow up to 4.5s for fresh network shell on launch before falling back to saved shell; network fetch stays alive.
+        var timer;var outcome=c?Promise.race([net,new Promise(function(resolve){timer=setTimeout(function(){resolve(null);},4500);})]):net;
         return outcome.then(function(n){clearTimeout(timer);if(n&&(!c||compareVersions(n.v,c.v)>=0))return n.r;if(c)return c.r;return unavailable();});
     }
 });
