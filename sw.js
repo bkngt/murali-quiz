@@ -1,11 +1,12 @@
-/* BK Murali Quiz 120.3.0 — AdGuard-safe, instant offline shell, reliable PWA install, zero-touch update. */
-const CACHE_NAME = "murali-quiz-v120-3-0";
+/* BK Murali Quiz 125.1.0 — True Cache-First, AdGuard-safe, zero-reset offline shell & manifest-driven update. */
+const CACHE_NAME = "murali-quiz-v125-1-0";
 const CACHE_PREFIX = "murali-quiz-v";
-const SHELL_VERSION = "120.3.0";
+const SHELL_VERSION = "125.1.0";
 const APP_SHELL = new URL('./index.html', self.registration.scope).href;
 const MANIFEST = new URL('./manifest.json', self.registration.scope).href;
 const ICON_192 = new URL('./icon-192.png', self.registration.scope).href;
 const ICON_512 = new URL('./icon-512.png', self.registration.scope).href;
+const ICON_MASKABLE = new URL('./icon-512-maskable.png', self.registration.scope).href;
 const ROOT = new URL('./', self.registration.scope).pathname;
 
 function validVersion(v) {
@@ -52,9 +53,10 @@ function isValidHtmlShell(r) {
     if (ct && !/text\/html/i.test(ct)) return Promise.resolve(null);
     return r.clone().text().then(function(t) {
         // Never reject AdGuard/Private DNS/Ad-blocker injected scripts; only confirm this is our app shell.
+        if (!/<\/html>\s*$/i.test(t)) return null;
         if (t.indexOf('name="mq-app-shell"') < 0 && t.indexOf('APP_VERSION') < 0) return null;
         var m = /\bconst APP_VERSION\s*=\s*["']([^"']+)["']/.exec(t);
-        return (m && validVersion(m[1])) ? m[1] : SHELL_VERSION;
+        return (m && validVersion(m[1])) ? m[1] : null;
     }).catch(function() { return null; });
 }
 function storeShell(r, v) {
@@ -109,8 +111,11 @@ self.addEventListener('install', function(event) {
             var shellTask = fetchWithTimeout(APP_SHELL, 20000, true).catch(function() {
                 return fetchWithTimeout(APP_SHELL, 15000, false);
             }).then(function(r) {
-                if (r && r.ok) return c.put(APP_SHELL, r.clone());
-            }).catch(function() {});
+                return isValidHtmlShell(r).then(function(v) {
+                    if (v !== SHELL_VERSION) throw new Error('Version not ready');
+                    return c.put(APP_SHELL, r.clone());
+                });
+            });
 
             var manifestTask = fetchWithTimeout(MANIFEST, 12000, true).catch(function() {
                 return fetchWithTimeout(MANIFEST, 10000, false);
@@ -118,7 +123,7 @@ self.addEventListener('install', function(event) {
                 if (r && r.ok) return c.put(MANIFEST, r.clone());
             }).catch(function() {});
 
-            var iconTasks = [ICON_192, ICON_512].map(function(u) {
+            var iconTasks = [ICON_192, ICON_512, ICON_MASKABLE].map(function(u) {
                 return fetchWithTimeout(u, 10000, false).then(function(r) {
                     if (r && r.ok) return c.put(u, r.clone());
                 }).catch(function() {});
@@ -134,11 +139,12 @@ self.addEventListener('install', function(event) {
 self.addEventListener('activate', function(event) {
     event.waitUntil(
         caches.keys().then(function(keys) {
+            // Keep current version + 1 previous fallback cache; delete all older caches automatically.
             var older = keys.filter(function(k) {
                 var v = cacheVersion(k);
                 return v && compareVersions(v, SHELL_VERSION) < 0;
             }).sort(function(a, b) { return compareVersions(cacheVersion(b), cacheVersion(a)); });
-            return Promise.all(older.slice(2).map(function(k) { return caches.delete(k); }));
+            return Promise.all(older.slice(1).map(function(k) { return caches.delete(k); }));
         }).catch(function() {}).then(function() {
             return self.clients && typeof self.clients.claim === 'function' ? self.clients.claim() : undefined;
         }).catch(function() {})
@@ -149,15 +155,23 @@ self.addEventListener('fetch', function(event) {
     var req = event.request;
     if (req.method !== 'GET') return;
     var u = new URL(req.url);
+    // Bypass cross-origin requests (Apps Script API, AdGuard local scripts, CDNs).
     if (u.origin !== self.location.origin) return;
 
-    var isPage = u.pathname === new URL(APP_SHELL).pathname || u.pathname === ROOT || req.mode === 'navigate';
+    var isPage = u.pathname === new URL(APP_SHELL).pathname || u.pathname === ROOT;
+    if(req.mode==='navigate' && !isPage) return;
     var isManifest = u.pathname === new URL(MANIFEST).pathname;
 
-    // Lightweight version probe for manifest.json always tries fresh network.
+    // Lightweight version probe for manifest.json (~750 bytes) always tries fresh network.
     if (u.searchParams.has('mq_update_probe') && isManifest) {
         event.respondWith(
-            fetchWithTimeout(MANIFEST, 10000, true).catch(function() {
+            fetchWithTimeout(MANIFEST, 10000, true).then(function(r) {
+                if (r && r.ok) {
+                    caches.open(CACHE_NAME).then(function(c) { c.put(MANIFEST, r.clone()); }).catch(function() {});
+                    return r;
+                }
+                throw new Error('manifest probe failed');
+            }).catch(function() {
                 return caches.open(CACHE_NAME).then(function(c) { return c.match(MANIFEST); }).then(function(r) {
                     return r || new Response('{}', { status: 503, headers: { 'Content-Type': 'application/json' } });
                 });
@@ -169,32 +183,24 @@ self.addEventListener('fetch', function(event) {
     if (isPage) {
         var launch = u.searchParams.get('mq_launch_version');
         var cachePromise = readLatestShell();
+
+        // Explicit versioned launch (triggered only when manifest.json confirmed a newer version).
         if (validVersion(launch)) {
             event.respondWith(cachePromise.then(function(c) {
                 if (c && compareVersions(c.v, launch) >= 0) return c.r;
-                return networkShell(12000).then(function(n) { return n.r; }).catch(function() {
+                return networkShell(15000).then(function(n) { return n.r; }).catch(function() {
                     return c ? c.r : offlineFallbackPage();
                 });
             }));
             return;
         }
 
-        // Fast-launch strategy: if we have a cached shell, wait at most 1.8s for fresh network;
-        // otherwise return cached shell immediately and finish updating cache in the background.
-        var netPromise = networkShell(15000).catch(function() { return null; });
-        event.waitUntil(netPromise.then(function() {}));
+        // v125.1.0 True Cache-First: serve cached shell instantly without re-downloading ~1MB HTML on every launch.
+        // Freshness is handled cheaply via ~750B manifest.json probe in index.html + SW install precache.
         event.respondWith(cachePromise.then(function(c) {
-            if (!c) {
-                return netPromise.then(function(n) { return n ? n.r : offlineFallbackPage(); });
-            }
-            var timer;
-            return Promise.race([
-                netPromise,
-                new Promise(function(resolve) { timer = setTimeout(function() { resolve(null); }, 1800); })
-            ]).then(function(n) {
-                clearTimeout(timer);
-                if (n && compareVersions(n.v, c.v) >= 0) return n.r;
-                return c.r;
+            if (c) return c.r;
+            return networkShell(15000).then(function(n) { return n.r; }).catch(function() {
+                return offlineFallbackPage();
             });
         }));
         return;
@@ -217,7 +223,7 @@ self.addEventListener('fetch', function(event) {
         return;
     }
 
-    // Same-origin static assets (icons, etc.): cache-first with background refresh
+    // Same-origin static assets (icons, etc.): cache-first with quiet background refresh.
     event.respondWith(
         caches.open(CACHE_NAME).then(function(c) {
             return c.match(req, { ignoreSearch: true }).then(function(cached) {
