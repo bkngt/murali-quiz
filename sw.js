@@ -1,7 +1,7 @@
-/* BK Murali Quiz 125.1.0 — True Cache-First, AdGuard-safe, zero-reset offline shell & manifest-driven update. */
-const CACHE_NAME = "murali-quiz-v125-1-0";
+/* BK Murali Quiz 126.0.0 — True Cache-First, zero-reset offline shell & manifest-driven update. */
+const CACHE_NAME = "murali-quiz-v126-0-0";
 const CACHE_PREFIX = "murali-quiz-v";
-const SHELL_VERSION = "125.1.0";
+const SHELL_VERSION = "126.0.0";
 const APP_SHELL = new URL('./index.html', self.registration.scope).href;
 const MANIFEST = new URL('./manifest.json', self.registration.scope).href;
 const ICON_192 = new URL('./icon-192.png', self.registration.scope).href;
@@ -52,7 +52,7 @@ function isValidHtmlShell(r) {
     var ct = r.headers.get('content-type') || '';
     if (ct && !/text\/html/i.test(ct)) return Promise.resolve(null);
     return r.clone().text().then(function(t) {
-        // Never reject AdGuard/Private DNS/Ad-blocker injected scripts; only confirm this is our app shell.
+        // Never reject modified scripts; only confirm this is our app shell.
         if (!/<\/html>\s*$/i.test(t)) return null;
         if (t.indexOf('name="mq-app-shell"') < 0 && t.indexOf('APP_VERSION') < 0) return null;
         var m = /\bconst APP_VERSION\s*=\s*["']([^"']+)["']/.exec(t);
@@ -155,7 +155,7 @@ self.addEventListener('fetch', function(event) {
     var req = event.request;
     if (req.method !== 'GET') return;
     var u = new URL(req.url);
-    // Bypass cross-origin requests (Apps Script API, AdGuard local scripts, CDNs).
+    // Bypass cross-origin requests (Apps Script API, CDNs).
     if (u.origin !== self.location.origin) return;
 
     var isPage = u.pathname === new URL(APP_SHELL).pathname || u.pathname === ROOT;
@@ -195,7 +195,7 @@ self.addEventListener('fetch', function(event) {
             return;
         }
 
-        // v125.1.0 True Cache-First: serve cached shell instantly without re-downloading ~1MB HTML on every launch.
+        // v126.0.0 True Cache-First: serve cached shell instantly without re-downloading ~1MB HTML on every launch.
         // Freshness is handled cheaply via ~750B manifest.json probe in index.html + SW install precache.
         event.respondWith(cachePromise.then(function(c) {
             if (c) return c.r;
