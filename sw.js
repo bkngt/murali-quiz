@@ -1,7 +1,7 @@
-/* BK Murali Quiz 127.0.5 — True Cache-First, zero-reset offline shell & manifest-driven update. */
-const CACHE_NAME = "murali-quiz-v127-0-5";
+/* BK Murali Quiz 128.0.0 — True Cache-First, zero-reset offline shell & manifest-driven update. */
+const CACHE_NAME = "murali-quiz-v128-0-0";
 const CACHE_PREFIX = "murali-quiz-v";
-const SHELL_VERSION = "127.0.5";
+const SHELL_VERSION = "128.0.0";
 const APP_SHELL = new URL('./index.html', self.registration.scope).href;
 const MANIFEST = new URL('./manifest.json', self.registration.scope).href;
 const ICON_192 = new URL('./icon-192.png', self.registration.scope).href;
@@ -86,10 +86,10 @@ function readLatestShell() {
         return next(0);
     }).catch(function() { return null; });
 }
-function networkShell(timeoutMs) {
+function networkShell(timeoutMs, minimum) {
     return fetchWithTimeout(APP_SHELL, timeoutMs || 15000, true).then(function(r) {
         return isValidHtmlShell(r).then(function(v) {
-            if (!v) throw new Error('Invalid app shell');
+            if (!v || (minimum && compareVersions(v, minimum)<0)) throw new Error('Invalid app shell');
             return storeShell(r, v).then(function() { return { r: r, v: v }; });
         });
     });
@@ -167,14 +167,12 @@ self.addEventListener('fetch', function(event) {
         event.respondWith(
             fetchWithTimeout(MANIFEST, 10000, true).then(function(r) {
                 if (r && r.ok) {
-                    caches.open(CACHE_NAME).then(function(c) { c.put(MANIFEST, r.clone()); }).catch(function() {});
+                    var copy=r.clone(); caches.open(CACHE_NAME).then(function(c) { return c.put(MANIFEST, copy); }).catch(function() {});
                     return r;
                 }
                 throw new Error('manifest probe failed');
             }).catch(function() {
-                return caches.open(CACHE_NAME).then(function(c) { return c.match(MANIFEST); }).then(function(r) {
-                    return r || new Response('{}', { status: 503, headers: { 'Content-Type': 'application/json' } });
-                });
+                return new Response('{}', {status:503,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});
             })
         );
         return;
@@ -188,14 +186,14 @@ self.addEventListener('fetch', function(event) {
         if (validVersion(launch)) {
             event.respondWith(cachePromise.then(function(c) {
                 if (c && compareVersions(c.v, launch) >= 0) return c.r;
-                return networkShell(15000).then(function(n) { return n.r; }).catch(function() {
+                return networkShell(15000,launch).then(function(n) { return n.r; }).catch(function() {
                     return c ? c.r : offlineFallbackPage();
                 });
             }));
             return;
         }
 
-        // v127.0.5 True Cache-First: serve cached shell instantly without re-downloading ~1MB HTML on every launch.
+        // v128.0.0 True Cache-First: serve cached shell instantly without re-downloading ~1MB HTML on every launch.
         // Freshness is handled cheaply via ~750B manifest.json probe in index.html + SW install precache.
         event.respondWith(cachePromise.then(function(c) {
             if (c) return c.r;
@@ -210,7 +208,7 @@ self.addEventListener('fetch', function(event) {
         event.respondWith(
             fetchWithTimeout(MANIFEST, 8000, false).then(function(r) {
                 if (r && r.ok) {
-                    caches.open(CACHE_NAME).then(function(c) { c.put(MANIFEST, r.clone()); }).catch(function() {});
+                    var copy=r.clone(); caches.open(CACHE_NAME).then(function(c) { return c.put(MANIFEST, copy); }).catch(function() {});
                     return r;
                 }
                 throw new Error('manifest unavailable');
