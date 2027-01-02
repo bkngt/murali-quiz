@@ -1,7 +1,7 @@
-/* BK Murali Quiz 130.0.0 — True Cache-First, zero-reset offline shell & manifest-driven update. */
-const CACHE_NAME = "murali-quiz-v130-0-0";
+/* BK Murali Quiz 132.0.0 — True Cache-First, zero-reset offline shell & manifest-driven update. */
+const CACHE_NAME = "murali-quiz-v132-0-0";
 const CACHE_PREFIX = "murali-quiz-v";
-const SHELL_VERSION = "130.0.0";
+const SHELL_VERSION = "132.0.0";
 const APP_SHELL = new URL('./index.html', self.registration.scope).href;
 const MANIFEST = new URL('./manifest.json', self.registration.scope).href;
 const ICON_192 = new URL('./icon-192.png', self.registration.scope).href;
@@ -157,8 +157,9 @@ self.addEventListener('fetch', function(event) {
     var u = new URL(req.url);
     // Bypass cross-origin requests (Apps Script API, CDNs).
     if (u.origin !== self.location.origin) return;
+    if(req.mode!=='navigate' && u.searchParams.has('mq_repair132'))return;
 
-    var isPage = u.pathname === new URL(APP_SHELL).pathname || u.pathname === ROOT;
+    var isPage = u.pathname === new URL(APP_SHELL).pathname || u.pathname === ROOT || u.pathname === ROOT.replace(/\/$/,'');
     if(req.mode==='navigate' && !isPage) return;
     var isManifest = u.pathname === new URL(MANIFEST).pathname;
 
@@ -186,18 +187,19 @@ self.addEventListener('fetch', function(event) {
         if (validVersion(launch)) {
             event.respondWith(cachePromise.then(function(c) {
                 if (c && compareVersions(c.v, launch) >= 0) return c.r;
-                return networkShell(15000,launch).then(function(n) { return n.r; }).catch(function() {
+                if(c && self.navigator && self.navigator.onLine===false)return c.r;
+                return networkShell(c?2500:12000,launch).then(function(n) { return n.r; }).catch(function() {
                     return c ? c.r : offlineFallbackPage();
                 });
             }));
             return;
         }
 
-        // v130.0.0 True Cache-First: serve cached shell instantly without re-downloading ~1MB HTML on every launch.
+        // v132.0.0 True Cache-First: serve cached shell instantly without re-downloading ~1MB HTML on every launch.
         // Freshness is handled cheaply via ~750B manifest.json probe in index.html + SW install precache.
         event.respondWith(cachePromise.then(function(c) {
             if (c) return c.r;
-            return networkShell(15000).then(function(n) { return n.r; }).catch(function() {
+            return networkShell(10000).then(function(n) { return n.r; }).catch(function() {
                 return offlineFallbackPage();
             });
         }));
@@ -206,15 +208,10 @@ self.addEventListener('fetch', function(event) {
 
     if (isManifest) {
         event.respondWith(
-            fetchWithTimeout(MANIFEST, 8000, false).then(function(r) {
-                if (r && r.ok) {
-                    var copy=r.clone(); caches.open(CACHE_NAME).then(function(c) { return c.put(MANIFEST, copy); }).catch(function() {});
-                    return r;
-                }
-                throw new Error('manifest unavailable');
-            }).catch(function() {
-                return caches.open(CACHE_NAME).then(function(c) { return c.match(MANIFEST); }).then(function(r) {
-                    return r || new Response('{}', { status: 503, headers: { 'Content-Type': 'application/json' } });
+            caches.open(CACHE_NAME).then(function(c){
+                return c.match(MANIFEST,{ignoreSearch:true}).then(function(r){
+                    if(r)return r;
+                    return fetchWithTimeout(MANIFEST,4000,false).catch(function(){return new Response('{}',{status:503});});
                 });
             })
         );
