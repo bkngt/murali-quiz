@@ -1,7 +1,7 @@
-/* BK Murali Quiz 132.0.0 — True Cache-First, zero-reset offline shell & manifest-driven update. */
-const CACHE_NAME = "murali-quiz-v132-0-0";
+/* BK Murali Quiz 133.0.0 — True Cache-First, zero-reset offline shell & manifest-driven update. */
+const CACHE_NAME = "murali-quiz-v133-0-0";
 const CACHE_PREFIX = "murali-quiz-v";
-const SHELL_VERSION = "132.0.0";
+const SHELL_VERSION = "133.0.0";
 const APP_SHELL = new URL('./index.html', self.registration.scope).href;
 const MANIFEST = new URL('./manifest.json', self.registration.scope).href;
 const ICON_192 = new URL('./icon-192.png', self.registration.scope).href;
@@ -195,7 +195,7 @@ self.addEventListener('fetch', function(event) {
             return;
         }
 
-        // v132.0.0 True Cache-First: serve cached shell instantly without re-downloading ~1MB HTML on every launch.
+        // v133.0.0 True Cache-First: serve cached shell instantly without re-downloading ~1MB HTML on every launch.
         // Freshness is handled cheaply via ~750B manifest.json probe in index.html + SW install precache.
         event.respondWith(cachePromise.then(function(c) {
             if (c) return c.r;
